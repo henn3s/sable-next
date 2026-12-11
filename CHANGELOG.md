@@ -1067,7 +1067,6 @@
 * Fix long emoji shortcodes overflowing the picker preview.
 * Fix Explore and voice control alignment (#1296).
 * Speed up touchpad pinch zoom (#1347).
-* Add Ukraine, Palestine, and Cuba app icons and donor badges.
 * Keep bold, italic, strikethrough and links on text that contains inline code.
 * Improve user profile card elements and style.
 * Let the sign-in and setup pages scroll on iOS.

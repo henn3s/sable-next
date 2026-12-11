@@ -1,7 +1,6 @@
 name: Build Windows, Linux aarch64, macOS x86_64 and FreeBSD Electron apps
 on:
-  push:
-    tags: ['v*']
+  # The own-release workflow handles version tags without Forgejo credentials.
   # Forgejo schedules nightlies and dispatches this with the commit it built.
   workflow_dispatch:
     inputs:

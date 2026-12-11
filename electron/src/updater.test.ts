@@ -55,6 +55,17 @@ test('AppImages install their own updates', () => {
   expect(supportsAutoUpdate()).toBe(true);
 });
 
+test('stable builds use the fork update feed', () => {
+  vi.stubEnv('APPIMAGE', '/home/user/Sable.AppImage');
+  registerUpdater(() => true);
+  expect(mocks.setFeedURL).toHaveBeenCalledWith({
+    provider: 'generic',
+    url: 'https://github.com/henn3s/sable-next/releases/download/updates/',
+    channel: 'latest',
+    useMultipleRangeRequest: false,
+  });
+});
+
 test('FreeBSD does not offer self updates', () => {
   vi.stubGlobal('process', { ...process, platform: 'freebsd' });
   expect(supportsAutoUpdate()).toBe(false);
@@ -85,8 +96,14 @@ test('MAS builds do not configure or check for updates', async () => {
 });
 
 test.each([
-  ['2.0.0', 'latest/latest-linux.yml'],
-  ['2.0.1-nightly.261102225045.g31a82d40d5f4', 'nightly/nightly-linux.yml'],
+  [
+    '2.0.0',
+    'https://github.com/henn3s/sable-next/releases/download/updates/latest-linux.yml',
+  ],
+  [
+    '2.0.1-nightly.261102225045.g31a82d40d5f4',
+    'https://git.sable.moe/SableClient/sable-next/releases/download/nightly/nightly-linux.yml',
+  ],
 ])('Flatpak %s reads the latest version from its own channel feed', async (version, feed) => {
   vi.stubEnv('FLATPAK_ID', 'moe.sable.client');
   vi.resetModules();
@@ -107,9 +124,7 @@ test.each([
     ([channel]) => channel === 'sable-update-latest-version'
   );
   expect(await handler?.[1]({ senderFrame: {} })).toBe('2.1.0');
-  expect(fetch).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/download/${feed}$`)), {
-    cache: 'no-store',
-  });
+  expect(fetch).toHaveBeenCalledWith(feed, { cache: 'no-store' });
 });
 
 test('Flatpak waits for its remote to have the update before reporting it', async () => {

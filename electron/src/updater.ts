@@ -22,7 +22,7 @@ function notesOf({ releaseNotes }: UpdateInfo): string | undefined {
 }
 
 const FEEDS = {
-  stable: 'https://git.sable.moe/SableClient/sable-next/releases/download/latest/',
+  stable: 'https://github.com/henn3s/sable-next/releases/download/updates/',
   nightly: 'https://git.sable.moe/SableClient/sable-next/releases/download/nightly/',
 };
 const builtChannel = app.getVersion().includes('-nightly.') ? 'nightly' : 'stable';

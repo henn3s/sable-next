@@ -3,13 +3,9 @@
 An almost stable Matrix client, written from scratch in Rust and Svelte.  
 Trying to be feature-complete while enhancing the user experience with quality-of-life features, cosmetics, utilities and sheer usability.
 
-Join the Matrix space at [#sable:sable.moe](https://link.sable.moe/#/#sable:sable.moe) for project & feature discussions, help with issues, and meowing.
-
-The **web build** is deployed to [app.sable.moe](https://app.sable.moe/) and the nightly beta is at [dev.sable.moe](https://dev.sable.moe/). Read on for installation instructions.
-
 # Installation
 
-<a href="https://git.sable.moe/SableClient/sable-next/releases/latest"><img alt="Windows" src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge"></a>
+<a href="https://github.com/henn3s/sable-next/releases/latest"><img alt="Windows" src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge"></a>
 &nbsp;
 <a href="https://play.google.com/store/apps/details?id=moe.sable.client"><img alt="Google Play" src="https://img.shields.io/badge/Google_Play-3DDC84?style=for-the-badge&logo=googleplay&logoColor=white"></a>
 &nbsp;
@@ -70,9 +66,9 @@ Apps added before the move to per-build prereleases have to be removed and re-ad
 
 ### Windows
 
-<a href="https://git.sable.moe/SableClient/sable-next/releases/latest"><img alt="Windows" src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge"></a>
+<a href="https://github.com/henn3s/sable-next/releases/latest"><img alt="Windows" src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge"></a>
 
-The Windows build automatically checks for updates. Download and run [the setup](https://git.sable.moe/SableClient/sable-next/releases/latest).
+The Windows build automatically checks for updates. Download and run [the setup](https://github.com/henn3s/sable-next/releases/latest).
 
 ### Linux
 
@@ -203,18 +199,16 @@ iOS builds are unsigned IPAs distributed through [AltStore Classic](https://alts
 Both configs come from the `obtainium` and `altstore` jobs in [`tauri-build.yml`](.forgejo/workflows/tauri-build.yml).
 
 ## Other Releases
-<a href="https://git.sable.moe/SableClient/sable-next/releases/latest"><img alt="Latest Releases" src="https://img.shields.io/badge/Download-181717?style=for-the-badge&logo=forgejo"></a>
-&nbsp;
-<a href="https://git.sable.moe/SableClient/sable-next/releases/latest"><img alt="Download APK" src="https://img.shields.io/badge/Download_APK-6B7280?style=for-the-badge&logo=android&logoColor=white"></a>
+<a href="https://github.com/henn3s/sable-next/releases/latest"><img alt="Latest Releases" src="https://img.shields.io/badge/Download-181717?style=for-the-badge&logo=forgejo"></a>
 
-If your platform is not listed or you would like to download packages directly, check the [latest releases](https://git.sable.moe/SableClient/sable-next/releases/latest).
+If your platform is not listed or you would like to download packages directly, check the [latest releases](https://github.com/henn3s/sable-next/releases/latest).
 
 # Getting Started with Development
 
 > You can read more about getting started [on the developer wiki](https://git.sable.moe/SableClient/sable-next/wiki/Getting-started).
 
 Clone the repository  
-`git clone https://git.sable.moe/SableClient/sable-next.git`
+`git clone https://github.com/henn3s/sable-next.git`
 
 Node, pnpm, Rust, and other tooling are managed by [mise](https://mise.jdx.dev). After [installing it on your system](https://mise.jdx.dev/installing-mise.html), enter the directory and run the following commands to set up the project:
 
@@ -260,17 +254,13 @@ mise run tauri:setup:android  # Android: SDK packages + NDK
 mise run tauri:setup:ios      # iOS: Xcode project + CocoaPods (macOS)
 ```
 
-Every push to `main` publishes bundles for all targets as a distinct
-[nightly prerelease](https://git.sable.moe/SableClient/sable-next/releases).
-Linux x86_64, macOS arm64, Android and iOS build here; Windows, Linux aarch64
-and, for stable releases only, macOS x86_64 build on the GitHub mirror and
-attach their bundles, with attestations, to the same release. Pushing a `v*`
-tag publishes a stable release the same way. Stable releases also get a
-FreeBSD bundle from the GitHub mirror.
+Pushing a `v*` tag builds a Windows NSIS installer, a Linux AppImage and an
+unsigned macOS DMG with GitHub Actions. Installers are attached to the tagged
+GitHub Release. Windows and Linux update manifests are published in the
+`updates` release; no macOS update manifest is published.
 
-The web build ships with every release as `sable-<version>-web.tar.gz`.
-Extract it into your web root to serve the app yourself; see
-[`Caddyfile`](Caddyfile) for an example configuration.
+To build the web build yourself, run `pnpm build`. The generated files in
+`dist` can be served by your web server.
 
 ## Contributing
 
