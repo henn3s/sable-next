@@ -69,10 +69,7 @@ fn native_client_metadata_keeps_the_sable_identity() {
             let value: serde_json::Value = serde_json::from_str(raw.json().get()).unwrap();
             assert_eq!(value["application_type"], "native");
             assert_eq!(value["client_uri"], "https://sable.moe/");
-            assert_eq!(
-                value["logo_uri"],
-                "https://docs.sable.moe/img/sable-logo.svg"
-            );
+            assert!(value["logo_uri"].is_null());
             assert_eq!(value["redirect_uris"], serde_json::json!([registered]));
         }
     }

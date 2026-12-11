@@ -1008,14 +1008,18 @@ fn metadata_with(
     let client_uri = if application_type == ApplicationType::Web {
         redirect_uri.join("/").expect("web redirect URI has a base")
     } else {
+        // Protocol metadata only: native redirect schemes are derived from this host.
+        // The client does not fetch it, and native registration no longer names a remote logo.
         Url::parse("https://sable.moe").expect("this is a valid URL")
     };
     let logo_uri = if application_type == ApplicationType::Web {
-        client_uri
-            .join("icons/logo-maskable-180x180.png")
-            .expect("client URI has a base")
+        Some(
+            client_uri
+                .join("icons/logo-maskable-180x180.png")
+                .expect("client URI has a base"),
+        )
     } else {
-        Url::parse("https://docs.sable.moe/img/sable-logo.svg").expect("this is a valid URL")
+        None
     };
 
     let mut grant_types = vec![OAuthGrantType::AuthorizationCode {
@@ -1033,7 +1037,7 @@ fn metadata_with(
         device_display_name(client_name).to_owned(),
         [],
     ));
-    metadata.logo_uri = Some(Localized::new(logo_uri, []));
+    metadata.logo_uri = logo_uri.map(|url| Localized::new(url, []));
 
     Raw::new(&metadata).expect("client metadata serializes")
 }

@@ -13,7 +13,7 @@ use web_time::Instant;
 const USER_AGENT: &str = concat!(
     "Sable/",
     env!("SABLE_APP_VERSION"),
-    " (link preview; +https://sable.moe)"
+    " (link preview; +https://github.com/henn3s/sable-next)"
 );
 
 const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024;
