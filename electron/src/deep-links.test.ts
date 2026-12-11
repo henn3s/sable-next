@@ -55,7 +55,6 @@ test('accepts incoming Matrix URIs and permalink URLs', () => {
   const urls = [
     'matrix:u/alice:example.org',
     'https://matrix.to/#/!room:example.org/$event?via=example.org',
-    'https://link.sable.moe/#/!room:example.org/$event?via=example.org',
   ];
   expect(deepLinksIn(urls, deepLinkSchemes('moe.sable.client'))).toEqual(urls);
   expect(

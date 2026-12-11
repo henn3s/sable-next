@@ -89,7 +89,7 @@ export function buildSettingsLink(origin: string, section: string, focus?: strin
     app.hostname === 'tauri.localhost' ||
     (app.protocol === 'tauri:' && app.host === 'localhost') ||
     (app.protocol === 'sable-app:' && app.host === 'app');
-  const url = new URL(`/settings/${section}`, desktopApp ? 'https://app.sable.moe' : origin);
+  const url = new URL(`/settings/${section}`, desktopApp ? 'sable-app://app' : origin);
   if (focus !== undefined) url.searchParams.set('focus', focus);
   url.searchParams.set(SETTINGS_LINK_ACTION_PARAM, SETTINGS_LINK_ACTION);
   return url.toString();

@@ -7,126 +7,49 @@
 <main class="privacy-page">
   <article class="privacy-content">
     <h1>Privacy Policy</h1>
-    <p class="effective">Effective date: 2026-09-23</p>
+    <p class="effective">Personal fork build</p>
 
     <p>
-      Sable is an open-source Matrix client developed by the SableClient team, for the web, desktop,
-      Android and iOS. It runs on your device and talks directly to the homeserver you choose. Your
-      homeserver stores your account, messages and rooms under its own privacy policy.
+      Sable runs on your device and talks directly to the Matrix homeserver you choose. Your
+      homeserver stores your account, messages and rooms under its own privacy policy. This personal
+      fork does not operate a Sable service or collect account data.
     </p>
 
-    <h2>Who is responsible</h2>
+    <h2>Diagnostics</h2>
     <p>
-      For official Sable builds, the data controller is the SableClient team:
-      <a href="mailto:privacy@sable.moe">privacy@sable.moe</a>. Self-hosted, modified or third-party
-      builds are the responsibility of whoever runs them.
+      Sentry, error reporting and session replay are not used in this build. No diagnostic data is
+      sent to the fork owner by the application.
     </p>
-
-    <h2>What we collect</h2>
-    <p>
-      Nothing, unless you turn on error reporting, which is off by default. With it on, Sable sends:
-    </p>
-    <ul>
-      <li>error messages and stack traces</li>
-      <li>device, browser or operating system name and version</li>
-      <li>app version and environment</li>
-      <li>performance timings, such as page load, sync or message sending</li>
-    </ul>
-    <p>
-      Matrix IDs and other sensitive values are removed on your device before sending. On desktop
-      and mobile, native crash reports follow the same setting.
-    </p>
-
-    <h2>What we do not collect</h2>
-    <ul>
-      <li>message content</li>
-      <li>room names or aliases</li>
-      <li>display names or avatars</li>
-      <li>contacts or room member lists</li>
-      <li>passwords or access tokens</li>
-      <li>encryption keys</li>
-      <li>your location</li>
-    </ul>
 
     <h2>Optional features</h2>
-    <h3>Session replay</h3>
-    <p>
-      Off by default, and only available with error reporting on. All text, inputs and media are
-      masked on your device before sending.
-    </p>
-    <h3>Bug reports</h3>
-    <p>
-      A bug report contains what you write, your platform and app version, and any logs you attach.
-    </p>
     <h3>Push notifications</h3>
-    <p>
-      Your homeserver sends notifications through sygnal.sable.moe, which forwards them to your
-      device's push service: your browser vendor, Google Firebase, Apple or a UnifiedPush
-      distributor. The gateway does not store them.
-    </p>
-    <p>
-      By default a notification carries the message, so it can be shown without waiting for a sync.
-      Encrypted messages stay encrypted. In unencrypted rooms, the gateway and the push service can
-      read the message. Turn off Rich push payloads in Settings → Notifications to send only the
-      room and event IDs.
-    </p>
+    <p>The Sable push gateway is not configured. Push notifications through Sygnal are disabled.</p>
+
     <h3>GIF search</h3>
-    <p>GIF searches go through gifs.sable.moe, so the GIF provider does not see your IP address.</p>
-    <h3>Maps</h3>
     <p>
-      Shared locations are shown with map tiles from OpenStreetMap, which sees your IP address when
-      it serves them.
+      GIF searches and previews go directly to Giphy, which receives your IP address and search
+      terms. When you pick a GIF, the app downloads it from Giphy and uploads it to your Matrix
+      homeserver. You can optionally use your own Giphy API key; it is stored only on this device.
     </p>
 
-    <h2>Device permissions</h2>
-    <p>
-      The mobile apps ask for a permission only when you use the feature that needs it, and you can
-      revoke it in your system settings:
-    </p>
-    <ul>
-      <li>camera and microphone, for calls and recording</li>
-      <li>location, to share your location in a room</li>
-      <li>photos, to save images and videos</li>
-      <li>notifications, to alert you of new messages</li>
-    </ul>
-    <p>What you capture is sent only to the rooms you choose.</p>
+    <h3>Link previews and themes</h3>
+    <p>The Sable link-preview service and remote theme catalog are not configured.</p>
 
-    <h2>Sentry</h2>
+    <h3>Maps and calls</h3>
     <p>
-      Error reports go to Sentry, under its own
-      <a href="https://sentry.io/privacy/">privacy policy</a>. Sentry may process them outside your
-      country, using Standard Contractual Clauses where required. Reports are kept for the Sentry
-      project's retention period. Sable keeps no copy.
+      Shared locations can load map tiles from OpenStreetMap. Calls and other Matrix features use
+      the servers selected by you or your homeserver. Those services have their own privacy
+      policies.
     </p>
 
     <h2>Your controls</h2>
     <p>
-      The first time you open Sable, a notice asks whether to turn on error reporting. Dismissing it
-      leaves it off. You can change it in Settings → Privacy. Signing out removes your session and
-      local data from the device, as does uninstalling the app. To delete your account, ask your
-      homeserver.
-    </p>
-
-    <h2>Legal basis</h2>
-    <p>
-      For users in the European Economic Area, diagnostic data is processed with your consent, which
-      you can withdraw at any time.
-    </p>
-
-    <h2>Children</h2>
-    <p>
-      Sable is not meant for children under 13. If a child has sent us information, contact
-      <a href="mailto:privacy@sable.moe">privacy@sable.moe</a> and we will remove it.
+      Signing out removes your session and local data from the device, as does uninstalling the app.
+      To delete your Matrix account, contact your homeserver administrator.
     </p>
 
     <h2>Changes</h2>
-    <p>Changes to this policy are published on this page.</p>
-
-    <h2>Contact</h2>
-    <p>
-      For questions, or to delete data from a bug report:
-      <a href="mailto:privacy@sable.moe">privacy@sable.moe</a>.
-    </p>
+    <p>Changes to this policy are published with the fork's source code.</p>
   </article>
 </main>
 
@@ -161,16 +84,11 @@
     margin: var(--space-500) 0 var(--space-100);
   }
 
-  .privacy-content p,
-  .privacy-content ul {
+  .privacy-content p {
     margin: 0 0 var(--space-300);
   }
 
   .effective {
     color: var(--surface-var-on-container);
-  }
-
-  .privacy-content a {
-    color: var(--primary-main);
   }
 </style>

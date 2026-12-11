@@ -5,7 +5,6 @@ import GridFourIcon from 'phosphor-svelte/lib/GridFourIcon';
 import LockKeyIcon from 'phosphor-svelte/lib/LockKeyIcon';
 import PencilSimpleIcon from 'phosphor-svelte/lib/PencilSimpleIcon';
 import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
-import UploadSimpleIcon from 'phosphor-svelte/lib/UploadSimpleIcon';
 import UsersIcon from 'phosphor-svelte/lib/UsersIcon';
 import type { ServerSupportView } from '#src/generated/protocol';
 import type { FreeTextPreference, Preferences, RangePreference } from './definitions';
@@ -285,18 +284,16 @@ const categories: SettingsCategory[] = [
         type: 'select',
         options: [
           { value: 'default', label: 'settings.gifProviderDefault' },
-          { value: 'klipy', label: 'settings.gifProviderKlipy' },
-          { value: 'tenor', label: 'settings.gifProviderTenor' },
           { value: 'giphy', label: 'settings.gifProviderGiphy' },
         ],
       },
       {
-        key: 'reuploadGifs',
+        key: 'giphyApiKey',
         section: 'gif-picker',
-        icon: UploadSimpleIcon,
-        name: 'settings.reuploadGifs',
-        description: 'settings.reuploadGifsHint',
-        type: 'boolean',
+        icon: GifIcon,
+        name: 'settings.giphyApiKey',
+        description: 'settings.giphyApiKeyHint',
+        type: 'text',
       },
     ],
   },

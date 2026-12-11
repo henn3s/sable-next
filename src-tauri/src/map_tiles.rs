@@ -221,7 +221,10 @@ fn client() -> Option<&'static Client> {
     CLIENT
         .get_or_init(|| {
             sable_core::tls::apply(Client::builder())
-                .user_agent(format!("{} (+https://sable.moe)", sable_core::USER_AGENT))
+                .user_agent(format!(
+                    "{} (+https://github.com/henn3s/sable-next)",
+                    sable_core::USER_AGENT
+                ))
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(REQUEST_TIMEOUT)
                 .build()

@@ -26,55 +26,16 @@ async function load() {
   return import('./updates');
 }
 
-test.each(['android', 'ios'])(
-  'mobile checks the release manifest on %s without installing anything',
-  async (os) => {
-    mocks.osType.mockReturnValue(os);
-    const fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => ({ version: '1.3.0' }),
-    });
-    vi.stubGlobal('fetch', fetch);
+test.each(['android', 'ios'])('mobile update checks stay local on %s', async (os) => {
+  mocks.osType.mockReturnValue(os);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
 
-    const { checkForMobileUpdate, updatePlatform } = await load();
+  const { checkForMobileUpdate, updatePlatform } = await load();
 
-    expect(updatePlatform()).toBe('mobile');
-    await expect(checkForMobileUpdate()).resolves.toBe(true);
-    expect(fetch).toHaveBeenCalledWith(
-      expect.stringContaining('/releases/download/latest/latest.json'),
-      { cache: 'no-store' }
-    );
-  }
-);
-
-test('mobile reports current when the manifest is not newer', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => ({ version: '1.2.2' }),
-    })
-  );
-
-  const { checkForMobileUpdate } = await load();
-
+  expect(updatePlatform()).toBe('mobile');
   await expect(checkForMobileUpdate()).resolves.toBe(false);
-});
-
-test.each([
-  ['1.2.3-nightly.9', '1.2.3-nightly.10', true],
-  ['1.2.3-nightly.10', '1.2.3', true],
-  ['1.2.3', '1.2.3-nightly.10', false],
-  ['1.2.3', 'v1.2.4', true],
-  ['1.2.3', '1.2', false],
-])('mobile compares %s with %s using SemVer precedence', async (current, latest, newer) => {
-  vi.stubEnv('VITE_APP_VERSION', current);
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({ ok: true, json: () => ({ version: latest }) })
-  );
-  const { checkForMobileUpdate } = await load();
-  await expect(checkForMobileUpdate()).resolves.toBe(newer);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 test.each([

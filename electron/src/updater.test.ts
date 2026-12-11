@@ -96,13 +96,10 @@ test('MAS builds do not configure or check for updates', async () => {
 });
 
 test.each([
-  [
-    '2.0.0',
-    'https://github.com/henn3s/sable-next/releases/download/updates/latest-linux.yml',
-  ],
+  ['2.0.0', 'https://github.com/henn3s/sable-next/releases/download/updates/latest-linux.yml'],
   [
     '2.0.1-nightly.261102225045.g31a82d40d5f4',
-    'https://git.sable.moe/SableClient/sable-next/releases/download/nightly/nightly-linux.yml',
+    'https://github.com/henn3s/sable-next/releases/download/updates/latest-linux.yml',
   ],
 ])('Flatpak %s reads the latest version from its own channel feed', async (version, feed) => {
   vi.stubEnv('FLATPAK_ID', 'moe.sable.client');

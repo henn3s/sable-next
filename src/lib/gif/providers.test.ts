@@ -211,18 +211,17 @@ test('a result off any provider CDN, or no proxy at all, cannot be proxied', () 
   expect(proxiedGif(gif(), '   ')).toBeUndefined();
 });
 
-test('an override to a provider with no key falls back to the configured one', () => {
-  expect(gifProvider(config, 'klipy').id).toBe('klipy');
-  expect(gifProvider(config, 'giphy').id).toBe('tenor');
-  expect(gifProvider(config).id).toBe('tenor');
-  expect(gifProvider({ ...config, provider: null }).id).toBe('tenor');
+test('the personal build always selects direct Giphy', () => {
+  expect(gifProvider(config, 'klipy').id).toBe('giphy');
+  expect(gifProvider(config, 'giphy').id).toBe('giphy');
+  expect(gifProvider(config).id).toBe('giphy');
+  expect(gifProvider({ ...config, provider: null }).id).toBe('giphy');
 });
 
-test('search needs both a key and a proxy', () => {
-  expect(gifSearchAvailable(config)).toBe(true);
-  expect(gifSearchAvailable({ ...config, proxyUrl: null })).toBe(false);
-  expect(gifSearchAvailable({ ...config, proxyUrl: null }, 'default', true)).toBe(true);
-  expect(gifSearchAvailable({ ...config, tenorApiKey: null })).toBe(false);
+test('search needs a Giphy key but no proxy', () => {
+  expect(gifSearchAvailable(config)).toBe(false);
+  expect(gifSearchAvailable({ ...config, giphyApiKey: 'giphy-key' })).toBe(true);
+  expect(gifSearchAvailable({ ...config, giphyApiKey: 'giphy-key', proxyUrl: null })).toBe(true);
 });
 
 test('a filename gets the extension the proxy will actually serve', () => {

@@ -15,7 +15,7 @@ export const MSC_LINK: OfferRule = {
     disabled: 'composer.offerNeverEnabled',
   },
   apply: (match) => {
-    const href = `https://msc.sable.moe/${match[1]}`;
+    const href = `https://github.com/matrix-org/matrix-spec-proposals/pull/${match[1]}`;
     return { href, markdown: `[${match[0]}](${href})` };
   },
 };

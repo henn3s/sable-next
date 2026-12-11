@@ -194,8 +194,8 @@ test('a deployment fallback focus is read, and a blank one is no focus', () => {
   }
 });
 
-test('search sharing reads STUN servers and falls back to the Sable server', () => {
-  expect(parseRuntimeConfig({}).searchSharing.stunServers).toEqual(['stun:stun.sable.moe:3478']);
+test('search sharing reads STUN servers and has no remote fallback', () => {
+  expect(parseRuntimeConfig({}).searchSharing.stunServers).toEqual([]);
   expect(
     parseRuntimeConfig({ searchSharing: { stunServers: ['stun:stun.example:3478'] } }).searchSharing
       .stunServers
@@ -206,7 +206,7 @@ test('search sharing reads STUN servers and falls back to the Sable server', () 
   expect(
     parseRuntimeConfig({ searchSharing: { stunServers: ['https://example'] } }).searchSharing
       .stunServers
-  ).toEqual(['stun:stun.sable.moe:3478']);
+  ).toEqual([]);
 });
 
 test('the account switcher is disabled only by an explicit true', () => {

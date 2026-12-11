@@ -220,7 +220,7 @@ function configSchema(settings: Settings): Schema {
         )
       ),
       gifs: strict({
-        provider: { enum: ['klipy', 'tenor', 'giphy'], default: 'tenor' },
+        provider: { enum: ['klipy', 'tenor', 'giphy'], default: 'giphy' },
         proxyUrl: { type: 'string' },
         klipyApiKey: { type: 'string' },
         tenorApiKey: { type: 'string' },
@@ -231,7 +231,7 @@ function configSchema(settings: Settings): Schema {
         stunServers: {
           type: 'array',
           items: { type: 'string', pattern: '^stuns?:' },
-          default: ['stun:stun.sable.moe:3478'],
+          default: [],
         },
       }),
       disableAccountSwitcher: { type: 'boolean', default: false },

@@ -80,7 +80,7 @@ jobs:
             os: linux
             target: AppImage
           - name: Unsigned macOS DMG
-            runner: macos-latest
+            runner: xcode-27
             os: mac
             target: dmg
     env:

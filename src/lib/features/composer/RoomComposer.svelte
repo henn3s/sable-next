@@ -55,7 +55,7 @@
   import ComposerOffer, { type OfferChoice } from './ComposerOffer.svelte';
   import { OFFER_RULES } from './editor/offer-rules';
   import type { ComposerOffer as Offer } from './editor/offers';
-  import { gifSearchAvailable, type GifResult } from '#lib/gif/providers.js';
+  import { gifSearchAvailable, withGiphyApiKey, type GifResult } from '#lib/gif/providers.js';
   import { runtimeConfig, type RuntimeConfig } from '#lib/config/runtime-config.js';
   import ComposerBoard from './ComposerBoard.svelte';
   import ComposerContextBanner from './ComposerContextBanner.svelte';
@@ -320,8 +320,10 @@
   let canSearchGifs = $derived(
     onSendGif !== undefined &&
       gifConfig !== null &&
-      gifConfig.embeds.serviceUrl !== null &&
-      gifSearchAvailable(gifConfig.gifs, preferences.gifProvider, preferences.reuploadGifs)
+      gifSearchAvailable(
+        withGiphyApiKey(gifConfig.gifs, preferences.giphyApiKey),
+        preferences.gifProvider
+      )
   );
 
   let staged = $state.raw<StagedFile[]>([]);

@@ -64,10 +64,10 @@ test('hiding community links keeps the deployment support room', () => {
 
 test('a problem is reported in the support room, else at the bug report link, else nowhere', () => {
   const bugReport = 'https://acme.example/bugs';
-  expect(reportTarget(sable)).toEqual({ kind: 'room', room: '#general:sable.moe' });
+  expect(reportTarget(sable)).toBeNull();
   expect(reportTarget(parseRuntimeConfig({ links: { bugReport } }))).toEqual({
-    kind: 'room',
-    room: '#general:sable.moe',
+    kind: 'url',
+    url: bugReport,
   });
   expect(reportTarget(acme)).toEqual({ kind: 'room', room: '#help:acme.example' });
   expect(
@@ -92,7 +92,7 @@ test.each(['ios', 'android', 'macos', 'windows', 'linux'] as const)(
     expect(donateUrl(sable)).toBe(os === 'ios' ? null : 'https://opencollective.com/sable');
     expect(donateUrl(acme)).toBeNull();
     expect(sourceUrl(sable)).not.toBeNull();
-    expect(supportRoom(sable)).toBe('#general:sable.moe');
+    expect(supportRoom(sable)).toBeNull();
   }
 );
 

@@ -39,11 +39,14 @@ test('an accepted offer links in rich text and writes markdown in plain mode', (
   const rich = state.apply(applyOffers(state, [offer], false));
   expect(serializeComposer(rich.doc)).toMatchObject({
     body: 'see MSC4444',
-    formatted: 'see <a href="https://msc.sable.moe/4444">MSC4444</a>',
+    formatted:
+      'see <a href="https://github.com/matrix-org/matrix-spec-proposals/pull/4444">MSC4444</a>',
   });
 
   const plain = state.apply(applyOffers(state, [offer], true));
-  expect(plain.doc.textContent).toBe('see [MSC4444](https://msc.sable.moe/4444) ');
+  expect(plain.doc.textContent).toBe(
+    'see [MSC4444](https://github.com/matrix-org/matrix-spec-proposals/pull/4444) '
+  );
 });
 
 test('always-on offers link references the caret never left, once each', () => {
@@ -54,7 +57,7 @@ test('always-on offers link references the caret never left, once each', () => {
 
   const plain = state.apply(applyOffers(state, offers, true));
   expect(plain.doc.textContent).toBe(
-    'see [MSC1](https://msc.sable.moe/1) and [MSC4444](https://msc.sable.moe/4444)'
+    'see [MSC1](https://github.com/matrix-org/matrix-spec-proposals/pull/1) and [MSC4444](https://github.com/matrix-org/matrix-spec-proposals/pull/4444)'
   );
   expect(standingOffers(plain, [MSC_LINK], () => true)).toEqual([]);
 });

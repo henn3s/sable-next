@@ -959,7 +959,7 @@
             "matrix",
             "custom"
           ],
-          "default": "sable"
+          "default": "matrix"
         },
         "matrixLinkCustom": {
           "title": "Custom link host",
@@ -1083,7 +1083,6 @@
           "default": true
         },
         "reuploadGifs": {
-          "title": "Upload picked GIFs to your homeserver",
           "type": "boolean",
           "default": false
         },
@@ -2024,7 +2023,7 @@
             "matrix",
             "custom"
           ],
-          "default": "sable"
+          "default": "matrix"
         },
         "matrixLinkCustom": {
           "title": "Custom link host",
@@ -2148,7 +2147,6 @@
           "default": true
         },
         "reuploadGifs": {
-          "title": "Upload picked GIFs to your homeserver",
           "type": "boolean",
           "default": false
         },

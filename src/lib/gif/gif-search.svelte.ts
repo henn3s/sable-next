@@ -1,6 +1,8 @@
-import { embedServiceUrl } from '#lib/config/embed-service.js';
+import { SvelteURL } from 'svelte/reactivity';
 
 import type { GifProvider, GifResult } from './providers';
+
+const GIPHY_SEARCH_URL = 'https://api.giphy.com/v1/gifs/search';
 
 /* Generation-guarded: a late response for a superseded query is discarded. */
 export class GifSearch {
@@ -17,7 +19,7 @@ export class GifSearch {
     this.#wait = wait;
   }
 
-  search(serviceUrl: string, provider: GifProvider, apiKey: string, query: string): void {
+  search(provider: GifProvider, apiKey: string, query: string): void {
     this.cancel();
     const term = query.trim();
     if (term === '') {
@@ -30,7 +32,7 @@ export class GifSearch {
     const generation = this.#generation;
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
-      void this.#run(serviceUrl, provider, apiKey, term, generation);
+      void this.#run(provider, apiKey, term, generation);
     }, this.#wait);
   }
 
@@ -50,7 +52,6 @@ export class GifSearch {
   }
 
   async #run(
-    serviceUrl: string,
     provider: GifProvider,
     apiKey: string,
     term: string,
@@ -60,10 +61,17 @@ export class GifSearch {
     this.#controller = controller;
 
     try {
-      const response = await fetch(
-        embedServiceUrl(serviceUrl, 'gifs/search', { provider: provider.id, key: apiKey, q: term }),
-        { signal: controller.signal }
-      );
+      if (provider.id !== 'giphy') throw new Error('Only direct Giphy search is available');
+      const url = new SvelteURL(GIPHY_SEARCH_URL);
+      url.searchParams.set('api_key', apiKey);
+      url.searchParams.set('q', term);
+      url.searchParams.set('limit', '24');
+      url.searchParams.set('rating', 'g');
+      const response = await fetch(url.href, {
+        signal: controller.signal,
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
       if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
       const parsed = provider.parse(await response.json());
       if (generation !== this.#generation) return;

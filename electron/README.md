@@ -35,7 +35,6 @@ development runs register a handler in `~/.local/share/applications` at startup.
 Update feeds:
 
 - Stable: `https://github.com/henn3s/sable-next/releases/download/updates/`
-- Nightly: `https://git.sable.moe/SableClient/sable-next/releases/download/nightly/`
 
 Packaging generates `latest-mac.yml`, `latest-linux.yml`, `latest-linux-arm64.yml` and `latest.yml` (Windows); versions containing
 `-nightly.` use `nightly` instead of `latest`. The Intel macOS build, made on GitHub for stable releases only, uploads its manifest as

@@ -480,6 +480,7 @@ test.each([
           })
         );
       } else if (kind === 'gif') {
+        vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Uint8Array([71, 73, 70])));
         await conversation.sendGif(ROOM, {
           id: 'cat',
           title: 'cat',
@@ -490,21 +491,16 @@ test.each([
           size: 1000,
           mimetype: 'image/gif',
         });
-        expect(fixture.sendGif.mock.lastCall).toEqual([
-          {
-            room_id: ROOM,
-            url: expect.any(String) as string,
-            body: 'cat.gif',
-            width: 320,
-            height: 240,
-            mimetype: 'image/gif',
-            size: 1000,
-            in_reply_to: '$one:example.org',
-            silent_reply: silentReply,
-            thread_root: threadRoot,
-            persona: null,
-          },
-        ]);
+        expect(fixture.sendGif).not.toHaveBeenCalled();
+        expect(fixture.sendAttachment).toHaveBeenLastCalledWith(
+          ROOM,
+          expect.any(File),
+          expect.objectContaining({
+            inReplyTo: '$one:example.org',
+            silentReply,
+            threadRoot,
+          })
+        );
       } else {
         await conversation.sendLocation(ROOM, 'here', 'geo:48,2');
         expect(fixture.sendLocation).toHaveBeenLastCalledWith({
@@ -522,14 +518,7 @@ test.each([
   }
 );
 
-test('a picked GIF is uploaded instead of linked when reuploading is on', async () => {
-  setPreference('reuploadGifs', true);
-  vi.spyOn(runtime, 'runtimeConfig').mockResolvedValue(
-    runtime.parseRuntimeConfig({
-      gifs: { proxyUrl: 'gifs.example' },
-      embeds: { serviceUrl: 'https://embeds.test' },
-    })
-  );
+test('a picked GIF is downloaded directly and uploaded to the homeserver', async () => {
   const fetched = vi
     .spyOn(globalThis, 'fetch')
     .mockResolvedValue(new Response(new Uint8Array([71, 73, 70])));
@@ -546,15 +535,17 @@ test('a picked GIF is uploaded instead of linked when reuploading is on', async 
   };
 
   await fixture.conversation.sendGif(ROOM, gif);
-  expect(fetched).toHaveBeenCalledWith(
-    'https://embeds.test/_soliditas/gifs/media?url=https%3A%2F%2Fmedia.tenor.com%2Fabc123%2Fcat.gif'
-  );
+  expect(fetched).toHaveBeenCalledWith(gif.mediaUrl, {
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+  });
   expect(fixture.sendGif).not.toHaveBeenCalled();
   const [, file] = fixture.sendAttachment.mock.lastCall as unknown as [string, File];
   expect([file.name, file.type, file.size]).toEqual(['cat.gif', 'image/gif', 3]);
 
   await fixture.conversation.sendGif(ROOM, { ...gif, mediaUrl: 'mxc://example.org/already' });
   expect(fixture.sendGif).toHaveBeenCalledTimes(1);
+  expect(fetched).toHaveBeenCalledTimes(1);
 
   await expect(
     fixture.conversation.sendGif(ROOM, { ...gif, mediaUrl: 'https://evil.example/cat.gif' })

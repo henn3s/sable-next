@@ -22,7 +22,7 @@ export type AuthPolicyConfig = v.InferOutput<typeof AuthSchema>;
 export type RuntimeConfig = v.InferOutput<typeof RuntimeSchema>;
 
 export const BUILT_IN_HOMESERVERS: HomeserversConfig = {
-  list: ['matrix.org', 'mozilla.org', 'unredacted.org', 'sable.moe', 'kendama.moe', 'hopium.club'],
+  list: ['matrix.org', 'mozilla.org', 'unredacted.org', 'kendama.moe', 'hopium.club'],
   default: 'matrix.org',
   allowCustom: true,
 };
@@ -118,7 +118,7 @@ const EmbedsSchema = v.object({ serviceUrl: OptionalHttpService });
 const CallsSchema = v.object({ livekitServiceUrl: Text });
 const StunUrl = v.pipe(NonBlankText, v.regex(/^stuns?:/));
 const SearchSharingSchema = v.object({
-  stunServers: v.fallback(v.array(StunUrl), ['stun:stun.sable.moe:3478']),
+  stunServers: v.fallback(v.array(StunUrl), []),
 });
 export const RuntimeSchema = v.pipe(
   v.object({
