@@ -1,8 +1,5 @@
 # Contributing to Sable
 
-Everyone taking part in Sable follows the
-[Code of Conduct](CODE_OF_CONDUCT.md).
-
 Before opening a pull request, run:
 
 ```bash
@@ -30,22 +27,6 @@ the name you go by; a pseudonym you use consistently is fine. The `DCO` check
 names any commit missing it: `git commit -s --amend --no-edit` fixes the last
 one, `git rebase --signoff origin/main` a whole branch. Force-push with
 `--force-with-lease`.
-
-## AI-generated content
-
-**Sable declines any contribution believed to include or derive from
-AI-generated content, including ChatGPT, Claude, Copilot, Llama and similar
-tools.**
-
-Signing off means you understand the copyright and license status of what you
-submit. For AI-generated output that status is ill-defined: training material is
-often under restrictive terms, and open source terms are not all AGPL-3.0
-compatible.
-
-We kindly ask contributors to join [#next:sable.moe](https://link.sable.moe/#/%23next%3Asable.moe)
-if they need help with the codebase instead of relying on the output of AI models.
-We're always happy to support new contributors in creating their first PRs,
-especially for [issues tagged "good-first-issue"](https://git.sable.moe/SableClient/sable-next/issues?q=&type=all&sort=relevance&state=open&labels=7&milestone=0&project=0&assignee=0&poster=0&archived=false).
 
 ## Release notes and versioning (Knope)
 

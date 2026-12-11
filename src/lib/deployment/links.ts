@@ -5,13 +5,9 @@ import type { RuntimeConfig } from '#lib/config/runtime-config.js';
 
 import { deployment } from './deployment.js';
 
-const SABLE_SOURCE_URL = 'https://git.sable.moe/SableClient/sable-next';
+const SABLE_SOURCE_URL = 'https://github.com/henn3s/sable-next';
 const SABLE_DONATE_URL = 'https://opencollective.com/sable';
-const SABLE_SUPPORT_ROOM = '#general:sable.moe';
-const SABLE_FEATURES_ROOM = '#features:sable.moe';
-export const SABLE_PRIVACY_URL = 'https://sable.moe/privacy';
-export const SABLE_UPDATE_MANIFEST_URL =
-  'https://git.sable.moe/SableClient/sable-next/releases/download/latest/latest.json';
+export const SABLE_PRIVACY_URL = '/privacy';
 
 export type PolicyLink = { text: string; url: string };
 
@@ -35,11 +31,11 @@ export function donateUrl(config: RuntimeConfig = deployment()): string | null {
 }
 
 export function supportRoom(config: RuntimeConfig = deployment()): string | null {
-  return config.links.supportRoom ?? community(SABLE_SUPPORT_ROOM, config);
+  return config.links.supportRoom;
 }
 
-export function featuresRoom(config: RuntimeConfig = deployment()): string | null {
-  return community(SABLE_FEATURES_ROOM, config);
+export function featuresRoom(_config: RuntimeConfig = deployment()): string | null {
+  return null;
 }
 
 export function privacyUrl(config: RuntimeConfig = deployment()): string {

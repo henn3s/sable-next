@@ -34,25 +34,23 @@ development runs register a handler in `~/.local/share/applications` at startup.
 
 Update feeds:
 
-- Stable: `https://git.sable.moe/SableClient/sable-next/releases/download/latest/`
-- Nightly: `https://git.sable.moe/SableClient/sable-next/releases/download/nightly/`
+- Stable: `https://github.com/henn3s/sable-next/releases/download/updates/`
 
 Packaging generates `latest-mac.yml`, `latest-linux.yml`, `latest-linux-arm64.yml` and `latest.yml` (Windows); versions containing
 `-nightly.` use `nightly` instead of `latest`. The Intel macOS build, made on GitHub for stable releases only, uploads its manifest as
 `latest-mac-x64.yml`, and `electron/merge-mac-manifests.mjs` folds it into the arm64 `latest-mac.yml`. `--publish never` disables
 electron-builder uploads but still generates these manifests.
 
-CI runs `node electron/publish-updates.mjs` with `TAG`, `VERSION`, `SHA` and
-`FORGEJO_TOKEN`. The tagged release must exist. `FORGEJO_URL` and
-`FORGEJO_REPOSITORY` default to this repository.
-
-The script uploads installers and blockmaps to the tagged release, then publishes
-channel manifests with versioned download URLs. Failed uploads leave the channel
-manifest unchanged. Nightly pruning preserves releases referenced by those manifests.
+The `own-release.yml` GitHub Actions workflow builds stable Windows, Linux and
+macOS packages for `v*` tags. It uses only `GITHUB_TOKEN`, attaches installers
+and blockmaps to the tagged release, and publishes `latest.yml` and
+`latest-linux.yml` to the `updates` release. It does not publish `latest-mac.yml`.
+Before upload, `electron/prepare-github-update.mjs` points those manifests at
+the versioned release assets.
 
 The main process uses `electron-updater` with the feed for the channel chosen in
-Settings → About. Stable macOS releases are signed and notarized, so they can install updates. Nightlies built without the signing secrets are unsigned and cannot.
-Pass `-c.extraMetadata.autoUpdate=false` to disable it.
+Settings → About. The own-release macOS DMG is unsigned and has no published
+`latest-mac.yml`. Pass `-c.extraMetadata.autoUpdate=false` to disable update checks.
 
 ## Proxy
 

@@ -1,17 +1,13 @@
-import { isRecord } from '#lib/guards.js';
 import {
-  MAX_THEME_FILE_BYTES,
   themeRadius,
   themeFileMetadata,
   themeSwatches,
   type ThemeFileMetadata,
 } from '#lib/settings/theme-file.js';
 
-export const CATALOG_URL = 'https://git.sable.moe/SableClient/themes/raw/branch/main/catalog.json';
-const CATALOG_FILES = 'https://git.sable.moe/SableClient/themes/raw/branch/';
+// The personal build does not download themes from a remote catalog.
+export const CATALOG_URL: string | null = null;
 const DESCRIBE_CONCURRENCY = 6;
-
-let cache: RequestCache = 'default';
 
 interface CatalogRow {
   basename: string;
@@ -35,57 +31,16 @@ export interface CatalogFilter {
   highContrast: boolean;
 }
 
-export function catalogFileUrl(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  const href = url.href;
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-    return null;
-  }
-  return href.startsWith(CATALOG_FILES) && !href.includes('/../') ? href : null;
+export function catalogFileUrl(_value: unknown): string | null {
+  return null;
 }
 
-function rows(value: unknown): CatalogRow[] {
-  if (!Array.isArray(value)) return [];
-  return value.flatMap((row) => {
-    if (!isRecord(row) || typeof row.basename !== 'string') return [];
-    const fullUrl = catalogFileUrl(row.fullUrl);
-    if (fullUrl === null) return [];
-    return [
-      { basename: row.basename.slice(0, 128), previewUrl: catalogFileUrl(row.previewUrl), fullUrl },
-    ];
-  });
-}
-
-export async function fetchCatalogFile(url: string, fresh = false): Promise<string> {
-  const safe = catalogFileUrl(url);
-  if (safe === null) throw new Error('catalog file outside the catalog');
-  const response = await fetch(safe, {
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    cache: fresh ? 'no-cache' : cache,
-  });
-  if (!response.ok) throw new Error(`catalog file answered ${String(response.status)}`);
-  const css = await response.text();
-  if (css.length > MAX_THEME_FILE_BYTES) throw new Error('catalog file too large');
-  return css;
+export async function fetchCatalogFile(_url: string, _fresh = false): Promise<string> {
+  throw new Error('remote theme catalog is disabled');
 }
 
 export async function fetchCatalog(): Promise<{ themes: CatalogRow[]; tweaks: CatalogRow[] }> {
-  const response = await fetch(CATALOG_URL, {
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    cache,
-  });
-  if (!response.ok) throw new Error(`catalog answered ${String(response.status)}`);
-  const data: unknown = await response.json();
-  if (!isRecord(data) || !Array.isArray(data.themes)) throw new Error('catalog unreadable');
-  return { themes: rows(data.themes), tweaks: rows(data.tweaks) };
+  return { themes: [], tweaks: [] };
 }
 
 async function describe(kind: CatalogEntry['kind'], row: CatalogRow): Promise<CatalogEntry> {
@@ -128,7 +83,6 @@ let loaded: CatalogEntry[] | null = null;
 
 export function resetCatalog(): void {
   loaded = null;
-  cache = 'no-cache';
 }
 
 export async function loadCatalog(onEntry: (entry: CatalogEntry) => void): Promise<void> {

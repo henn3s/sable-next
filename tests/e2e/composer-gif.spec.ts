@@ -34,8 +34,7 @@ test.describe('mobile picker', () => {
       await page.route('**/config.json', (route) =>
         route.fulfill({
           json: {
-            gifs: { provider: 'tenor', tenorApiKey: 'test', proxyUrl: 'gifs.example.test' },
-            embeds: { serviceUrl: 'https://embeds.example.test' },
+            gifs: { provider: 'giphy', giphyApiKey: 'test' },
           },
         })
       );

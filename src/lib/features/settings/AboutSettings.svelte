@@ -152,7 +152,7 @@
       {#if appName() !== DEFAULT_APP_NAME}
         <p>{i18n.t('settings.aboutPoweredBy')}</p>
       {/if}
-      <p>{i18n.t('settings.aboutTagline')} 🇵🇸 🇺🇦 🏳️‍⚧️</p>
+      <p>{i18n.t('settings.aboutTagline')}</p>
       {#if source || donate}
         <div class="product-actions">
           {#if source}

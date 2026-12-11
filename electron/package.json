@@ -5,10 +5,10 @@
   "license": "AGPL-3.0-or-later",
   "description": "Sable, a Matrix client.",
   "author": "SableClient",
-  "homepage": "https://sable.moe",
+  "homepage": "https://github.com/henn3s/sable-next",
   "repository": {
     "type": "git",
-    "url": "https://git.sable.moe/SableClient/sable-next.git",
+    "url": "https://github.com/henn3s/sable-next.git",
     "directory": "electron"
   },
   "desktopName": "moe.sable.client.desktop",

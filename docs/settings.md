@@ -85,7 +85,7 @@ accepts the same settings except those marked deployment only.
 - `twitterEmoji` (Twitter emoji): `true` or `false`. Default `true`.
 - `pixelatedImages` (Pixelated image scaling): One of `always`, `smart`, `never`. Default `never`.
 - `gifProvider` (GIF search provider): One of `default`, `klipy`, `tenor`, `giphy`. Default `default`. Deployment only.
-- `reuploadGifs` (Upload picked GIFs to your homeserver): `true` or `false`. Default `false`.
+- `giphyApiKey` (Personal Giphy API key): Text. Default empty. Deployment only.
 
 ## Sidebar
 
@@ -162,7 +162,7 @@ accepts the same settings except those marked deployment only.
 - `sendAttachmentAsCaption` (Use message text as attachment caption): `true` or `false`. Default `true`.
 - `sendAttachmentsAsGallery` (Combine attachments into a gallery): `true` or `false`. Default `false`.
 - `imageMetadata` (Image metadata): One of `location`, `all`, `keep`. Default `location`. Deployment only.
-- `matrixLinkSelector` (External Matrix links): One of `sable`, `matrix`, `custom`. Default `sable`.
+- `matrixLinkSelector` (External Matrix links): One of `sable`, `matrix`, `custom`. Default `matrix`.
 - `matrixLinkCustom` (Custom link host): Text. Default empty.
 
 ## Per-message profiles
@@ -288,6 +288,7 @@ accepts the same settings except those marked deployment only.
 - `presence`: One of `online`, `unavailable`, `busy`, `offline`. Default `online`. Deployment only.
 - `presenceStatusMessage`: Text. Default empty. Deployment only.
 - `loadingAnimal`: Text. Default empty.
+- `reuploadGifs`: `true` or `false`. Default `false`.
 - `badgeDefaultDirect`: One of `all`, `mentions`, `quiet`. Default `all`.
 - `badgeDefaultGroup`: One of `all`, `mentions`, `quiet`. Default `mentions`.
 - `callServiceUrl`: Text. Default empty. Deployment only.

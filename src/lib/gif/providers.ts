@@ -169,7 +169,8 @@ function parseGiphy(payload: unknown): GifResult[] {
     const images = readRecord(result.images);
     const preview = giphyRendition(images, 'fixed_width') ?? giphyRendition(images, 'preview_gif');
     const fullRes =
-      giphyRendition(images, 'original') ?? giphyRendition(images, 'downsized') ?? preview;
+      pickFullRes([giphyRendition(images, 'original'), giphyRendition(images, 'downsized')]) ??
+      preview;
 
     return toResult(readString(result.id), readString(result.title), fullRes, preview);
   });
@@ -208,20 +209,23 @@ export const gifProviders: Record<GifProviderId, GifProvider> = {
   },
 };
 
-const defaultProviderId: GifProviderId = 'tenor';
+const defaultProviderId: GifProviderId = 'giphy';
 
 export type GifProviderSetting = GifProviderId | 'default';
 
-function configuredProvider(config: GifsConfig): GifProvider {
-  const id = config.provider;
-  return (id === null ? undefined : gifProviders[id]) ?? gifProviders[defaultProviderId];
+function configuredProvider(_config: GifsConfig): GifProvider {
+  return gifProviders[defaultProviderId];
+}
+
+export function withGiphyApiKey(config: GifsConfig, personalKey: string): GifsConfig {
+  return { ...config, giphyApiKey: personalKey.trim() || config.giphyApiKey };
 }
 
 export function gifProvider(
   config: GifsConfig,
   override: GifProviderSetting = 'default'
 ): GifProvider {
-  const picked = override === 'default' ? undefined : gifProviders[override];
+  const picked = override === 'giphy' ? gifProviders.giphy : undefined;
   return picked?.apiKey(config) ? picked : configuredProvider(config);
 }
 
@@ -231,12 +235,9 @@ export function gifProviderLabel(config: GifsConfig, id: GifProviderSetting): st
 
 export function gifSearchAvailable(
   config: GifsConfig,
-  override: GifProviderSetting = 'default',
-  reupload = false
+  override: GifProviderSetting = 'default'
 ): boolean {
-  return (
-    gifProvider(config, override).apiKey(config) !== null && (reupload || config.proxyUrl !== null)
-  );
+  return Boolean(gifProvider(config, override).apiKey(config)?.trim());
 }
 
 export type ProxiedGif = { mxcUrl: string; mimetype: string };

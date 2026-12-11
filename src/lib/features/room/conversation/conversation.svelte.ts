@@ -10,7 +10,6 @@ import type {
 } from '#src/generated/protocol';
 
 import { goto } from '$app/navigation';
-import { embedServiceUrl } from '#lib/config/embed-service.js';
 import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { t } from '#lib/i18n.js';
 import type { CoreClient, OutgoingMentions } from '#lib/core/client.svelte.js';
@@ -43,7 +42,6 @@ import {
   gifFilename,
   isAllowedGifMediaUrl,
   isUploadedGifSource,
-  proxiedGif,
   type GifResult,
 } from '#lib/gif/providers.js';
 import { replyPreviewBody, type ReplyVersion } from '#lib/features/room/messages/reply-preview.js';
@@ -431,11 +429,12 @@ export class Conversation {
   };
 
   readonly sendGif = async (targetRoomId: string, gif: GifResult): Promise<void> => {
-    if (preferences.reuploadGifs && !isUploadedGifSource(gif.mediaUrl)) {
+    if (!isUploadedGifSource(gif.mediaUrl)) {
       if (!isAllowedGifMediaUrl(gif.mediaUrl)) throw new Error('GIF is not from a known provider');
-      const service = (await runtimeConfig()).embeds.serviceUrl;
-      if (service === null) throw new Error('no embed service to fetch the GIF through');
-      const response = await fetch(embedServiceUrl(service, 'gifs/media', { url: gif.mediaUrl }));
+      const response = await fetch(gif.mediaUrl, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
       if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
       const name = gifFilename(gif.title, gif.mimetype);
       await this.sendAttachment(
@@ -446,18 +445,14 @@ export class Conversation {
     }
 
     await this.#beforeSend();
-    const { gifs } = await runtimeConfig();
-    const proxied = proxiedGif(gif, gifs.proxyUrl);
-    if (!proxied) throw new Error('no GIF proxy route for this result');
-
     const reply = this.#consumeReply();
     await this.#core.rpc.messages.sendGif({
       room_id: targetRoomId,
-      url: proxied.mxcUrl,
-      body: gifFilename(gif.title, proxied.mimetype),
+      url: gif.mediaUrl,
+      body: gifFilename(gif.title, gif.mimetype),
       width: gif.width || null,
       height: gif.height || null,
-      mimetype: proxied.mimetype,
+      mimetype: gif.mimetype,
       size: gif.size > 0 ? gif.size : null,
       in_reply_to: reply?.eventId ?? null,
       silent_reply: reply?.silentReply ?? false,

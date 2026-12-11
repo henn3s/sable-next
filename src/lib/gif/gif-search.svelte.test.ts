@@ -5,24 +5,29 @@ import { GifSearch } from './gif-search.svelte';
 import { gifProviders, type GifsConfig } from './providers';
 
 const config: GifsConfig = {
-  provider: 'tenor',
-  proxyUrl: 'gifs.example',
+  provider: 'giphy',
+  proxyUrl: null,
   klipyApiKey: null,
-  tenorApiKey: 'tenor-key',
-  giphyApiKey: null,
+  tenorApiKey: null,
+  giphyApiKey: 'giphy-key',
 };
 
-const provider = gifProviders.tenor;
+const provider = gifProviders.giphy;
 const apiKey = provider.apiKey(config) ?? '';
 
 function payload(id: string): unknown {
   return {
-    results: [
+    data: [
       {
         id,
-        content_description: id,
-        media_formats: {
-          gif: { url: `https://media.tenor.com/${id}/full.gif`, dims: [200, 100], size: 1000 },
+        title: id,
+        images: {
+          original: {
+            url: `https://i.giphy.com/media/${id}/giphy.gif`,
+            width: 200,
+            height: 100,
+            size: 1000,
+          },
         },
       },
     ],
@@ -53,7 +58,7 @@ test('an empty query never reaches the network', () => {
   vi.stubGlobal('fetch', fetchMock);
 
   const search = runner();
-  search.search('https://embeds.test', provider, apiKey, '   ');
+  search.search(provider, apiKey, '   ');
   vi.runAllTimers();
 
   expect(fetchMock).not.toHaveBeenCalled();
@@ -67,15 +72,15 @@ test('a superseded query cannot overwrite the results of the current one', async
   vi.stubGlobal('fetch', fetchMock);
 
   const search = runner();
-  search.search('https://embeds.test', provider, apiKey, 'cat');
-  search.search('https://embeds.test', provider, apiKey, 'dog');
+  search.search(provider, apiKey, 'cat');
+  search.search(provider, apiKey, 'dog');
 
   await vi.waitUntil(() => !search.loading);
 
   expect(search.results.map((gif) => gif.id)).toEqual(['dog']);
   expect(fetchMock.mock.calls).toEqual([
     [
-      'https://embeds.test/_soliditas/gifs/search?provider=tenor&key=tenor-key&q=dog',
+      'https://api.giphy.com/v1/gifs/search?api_key=giphy-key&q=dog&limit=24&rating=g',
       expect.anything(),
     ],
   ]);
@@ -88,7 +93,7 @@ test('a failing response leaves the grid empty and says so', async () => {
   );
 
   const search = runner();
-  search.search('https://embeds.test', provider, apiKey, 'cat');
+  search.search(provider, apiKey, 'cat');
   await vi.waitUntil(() => !search.loading);
 
   expect(search.failed).toBe(true);
@@ -102,7 +107,7 @@ test('a reset clears a previous failure so the next query starts clean', async (
   );
 
   const search = runner();
-  search.search('https://embeds.test', provider, apiKey, 'cat');
+  search.search(provider, apiKey, 'cat');
   await vi.waitUntil(() => !search.loading);
   expect(search.failed).toBe(true);
 

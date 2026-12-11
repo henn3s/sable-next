@@ -11,7 +11,12 @@
 
   import { runtimeConfig } from '#lib/config/runtime-config.js';
   import { rememberGif } from '#lib/gif/favorites.svelte.js';
-  import { gifSearchAvailable, type GifResult, type GifsConfig } from '#lib/gif/providers.js';
+  import {
+    gifSearchAvailable,
+    withGiphyApiKey,
+    type GifResult,
+    type GifsConfig,
+  } from '#lib/gif/providers.js';
   import { i18n } from '#lib/i18n.js';
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import { isComposerSeparator, type ComposerButton } from '#lib/settings/definitions.js';
@@ -64,7 +69,6 @@
   let dropState = $state.raw<DropState<ComposerButton> | null>(null);
   let announcement = $state('');
   let config = $state.raw<GifsConfig | null>(null);
-  let serviceUrl = $state<string | null>(null);
   let anchor = $state<HTMLElement | null>(null);
   let fallbackAnchor = $state<HTMLElement | null>(null);
   const triggerElements = $state<Partial<Record<BoardTab, HTMLButtonElement>>>({});
@@ -79,21 +83,19 @@
     void runtimeConfig().then((loaded) => {
       if (cancelled) return;
       config = loaded.gifs;
-      serviceUrl = loaded.embeds.serviceUrl;
     });
     return () => {
       cancelled = true;
     };
   });
 
-  let gifs = $derived(
-    onPickGif &&
-      config &&
-      serviceUrl !== null &&
-      gifSearchAvailable(config, preferences.gifProvider, preferences.reuploadGifs)
-      ? { config, serviceUrl, providerSetting: preferences.gifProvider }
-      : null
-  );
+  let gifs = $derived.by(() => {
+    if (!onPickGif || !config) return null;
+    const effectiveConfig = withGiphyApiKey(config, preferences.giphyApiKey);
+    return gifSearchAvailable(effectiveConfig, preferences.gifProvider)
+      ? { config: effectiveConfig, providerSetting: preferences.gifProvider }
+      : null;
+  });
 
   let boardTriggers = $derived(
     preferences.composerButtonOrder.filter(

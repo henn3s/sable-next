@@ -128,7 +128,7 @@
             "tenor",
             "giphy"
           ],
-          "default": "tenor"
+          "default": "giphy"
         },
         "proxyUrl": {
           "type": "string"
@@ -163,9 +163,7 @@
             "type": "string",
             "pattern": "^stuns?:"
           },
-          "default": [
-            "stun:stun.sable.moe:3478"
-          ]
+          "default": []
         }
       }
     },
@@ -1251,7 +1249,7 @@
             "matrix",
             "custom"
           ],
-          "default": "sable"
+          "default": "matrix"
         },
         "matrixLinkCustom": {
           "title": "Custom link host",
@@ -1397,8 +1395,12 @@
           ],
           "default": "default"
         },
+        "giphyApiKey": {
+          "title": "Personal Giphy API key",
+          "type": "string",
+          "default": ""
+        },
         "reuploadGifs": {
-          "title": "Upload picked GIFs to your homeserver",
           "type": "boolean",
           "default": false
         },
@@ -2985,7 +2987,7 @@
             "matrix",
             "custom"
           ],
-          "default": "sable"
+          "default": "matrix"
         },
         "matrixLinkCustom": {
           "title": "Custom link host",
@@ -3131,8 +3133,12 @@
           ],
           "default": "default"
         },
+        "giphyApiKey": {
+          "title": "Personal Giphy API key",
+          "type": "string",
+          "default": ""
+        },
         "reuploadGifs": {
-          "title": "Upload picked GIFs to your homeserver",
           "type": "boolean",
           "default": false
         },

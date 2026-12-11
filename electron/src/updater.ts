@@ -21,12 +21,8 @@ function notesOf({ releaseNotes }: UpdateInfo): string | undefined {
   return releaseNotes?.map((entry) => entry.note).join('\n') || undefined;
 }
 
-const FEEDS = {
-  stable: 'https://git.sable.moe/SableClient/sable-next/releases/download/latest/',
-  nightly: 'https://git.sable.moe/SableClient/sable-next/releases/download/nightly/',
-};
-const builtChannel = app.getVersion().includes('-nightly.') ? 'nightly' : 'stable';
-const feedChannel = builtChannel === 'stable' ? 'latest' : 'nightly';
+const UPDATE_FEED = 'https://github.com/henn3s/sable-next/releases/download/updates/';
+const feedChannel = 'latest';
 
 const { autoUpdate } = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
   autoUpdate?: boolean;
@@ -52,9 +48,9 @@ export function registerUpdater(
   if (enabled) {
     autoUpdater.setFeedURL({
       provider: 'generic',
-      url: FEEDS[builtChannel],
+      url: UPDATE_FEED,
       channel: feedChannel,
-      // Forgejo serves multipart byteranges too slowly.
+      // Keep update downloads on a single request stream.
       useMultipleRangeRequest: false,
     });
   }
@@ -80,7 +76,7 @@ export function registerUpdater(
   ipcMain.handle('sable-update-latest-version', async (event) => {
     if (enabled || !app.isPackaged || !flatpakUpdate || distribution) return null;
     if (!isAppFrame(event.senderFrame)) return null;
-    const feed = `${FEEDS[builtChannel]}${feedChannel}-linux.yml`;
+    const feed = `${UPDATE_FEED}${feedChannel}-linux.yml`;
     const response = await fetch(feed, { cache: 'no-store' });
     if (!response.ok) throw new Error(`Update feed request failed: ${String(response.status)}`);
     return /^version:\s*(\S+)$/m.exec(await response.text())?.[1] ?? null;

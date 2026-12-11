@@ -1,6 +1,10 @@
 extends: file:./electron-builder.yml
 appId: moe.sable.client
 productName: Sable
+publish:
+  provider: generic
+  url: https://github.com/henn3s/sable-next/releases/download/updates/
+  channel: latest
 protocols:
   - name: Sable
     schemes:

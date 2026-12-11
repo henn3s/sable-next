@@ -97,10 +97,10 @@ test('a focus id that is not a setting is kept for the heading it may name', () 
 test.each([
   [APP, APP],
   ['http://localhost:3000', 'http://localhost:3000'],
-  ['tauri://localhost', 'https://app.sable.moe'],
-  ['sable-app://app', 'https://app.sable.moe'],
-  ['http://tauri.localhost', 'https://app.sable.moe'],
-  ['https://tauri.localhost', 'https://app.sable.moe'],
+  ['tauri://localhost', 'sable-app://app'],
+  ['sable-app://app', 'sable-app://app'],
+  ['http://tauri.localhost', 'sable-app://app'],
+  ['https://tauri.localhost', 'sable-app://app'],
 ])('builds a shareable settings link from %s', (origin, linkOrigin) => {
   const href = buildSettingsLink(origin, 'timeline', 'hide-read-receipts');
   expect(href).toBe(

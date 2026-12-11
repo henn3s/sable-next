@@ -1,7 +1,5 @@
 import parseVersion from 'semver/functions/parse.js';
 
-import { SABLE_UPDATE_MANIFEST_URL } from '#lib/deployment/links.js';
-
 import { electronBridge } from './electron.js';
 import { isNativeMobile } from './os.js';
 
@@ -43,17 +41,8 @@ function isNewerVersion(candidate: string, current: string): boolean {
 }
 
 export async function checkForMobileUpdate(): Promise<boolean> {
-  const current = import.meta.env.VITE_APP_VERSION;
-  if (!current || current === 'dev') return false;
-
-  const response = await fetch(SABLE_UPDATE_MANIFEST_URL, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`Update manifest request failed: ${response.status}`);
-  const manifest: unknown = await response.json();
-  const latest =
-    typeof manifest === 'object' && manifest !== null && 'version' in manifest
-      ? manifest.version
-      : undefined;
-  return typeof latest === 'string' && isNewerVersion(latest, current);
+  // This personal build publishes desktop updates only.
+  return false;
 }
 
 export async function checkForPackagedUpdate(): Promise<string | null> {

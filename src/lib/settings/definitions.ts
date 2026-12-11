@@ -458,7 +458,7 @@ const SETTINGS = {
   sendAttachmentAsCaption: toggle(true, { account: true }),
   sendAttachmentsAsGallery: toggle(false, { account: true }),
   imageMetadata: choice<ImageMetadata>(['location', 'all', 'keep'], 'location'),
-  matrixLinkSelector: choice<MatrixLinkSelector>(['sable', 'matrix', 'custom'], 'sable', {
+  matrixLinkSelector: choice<MatrixLinkSelector>(['sable', 'matrix', 'custom'], 'matrix', {
     account: true,
   }),
   matrixLinkCustom: text('', { account: true }),
@@ -502,6 +502,7 @@ const SETTINGS = {
   pauseAnimationsWhenInactive: toggle(false, { account: true }),
   autoplayStickers: toggle(true, { account: true }),
   gifProvider: choice<GifProviderSetting>(['default', 'klipy', 'tenor', 'giphy'], 'default'),
+  giphyApiKey: text('', { device: true }),
   reuploadGifs: toggle(false, { account: true }),
   urlPreviews: toggle(false, { account: true, perAccount: true }),
   themeFileCards: toggle(true, { account: true }),

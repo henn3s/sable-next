@@ -81,23 +81,12 @@ test.each([
   expect(catalogFileUrl(url)).toBeNull();
 });
 
-test('a catalogue file in the catalogue repository is accepted', () => {
-  const url = 'https://git.sable.moe/SableClient/themes/raw/branch/main/themes/night.sable.css';
-  expect(catalogFileUrl(url)).toBe(url);
-});
-
-test('a reset catalogue is fetched again, revalidating past the HTTP cache', async () => {
-  const fetch = vi.fn(() => Promise.resolve(Response.json({ version: 1, themes: [], tweaks: [] })));
+test('the remote catalogue is disabled without network requests', async () => {
+  const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
   await loadCatalog(() => {});
-  await loadCatalog(() => {});
-  expect(fetch).toHaveBeenCalledTimes(1);
   resetCatalog();
   await loadCatalog(() => {});
-  expect(fetch).toHaveBeenCalledTimes(2);
-  expect(fetch).toHaveBeenLastCalledWith(
-    expect.any(String),
-    expect.objectContaining({ cache: 'no-cache' })
-  );
+  expect(fetch).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
 });
