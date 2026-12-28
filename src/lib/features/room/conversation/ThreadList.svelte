@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import YarnIcon from 'phosphor-svelte/lib/YarnIcon';
   import { ThreadRoots } from '#lib/rooms/thread-roots.svelte.js';
   import type { MemberView } from '#src/generated/protocol';
 
@@ -14,6 +15,7 @@
   import TimelineThreadSummary from '../timeline/TimelineThreadSummary.svelte';
   import ThreadReactionPreview from './ThreadReactionPreview.svelte';
   import ThreadSidebarActions from './ThreadSidebarActions.svelte';
+  import EmptyState from '#lib/ui/primitives/EmptyState.svelte';
 
   interface Props {
     roomId: string;
@@ -63,9 +65,9 @@
       >
         {i18n.t(option.label)}
         {#if option.count !== undefined}
-          <span class="filter-count" aria-hidden="true"
-            >{option.count > 99 ? '99+' : option.count}</span
-          >
+          <span class="filter-count" aria-hidden="true">
+            {option.count > 99 ? '99+' : option.count}
+          </span>
         {/if}
       </Button>
     {/each}
@@ -75,19 +77,22 @@
 {#if visible.length > 0}
   <ul>
     {#each visible as root (root.event_id ?? root.id)}
-      {@const rootId = root.event_id ?? root.id}
-      {@const latestId = root.thread_summary?.latest_event_id ?? null}
-      {@const latestItem = source.latestById.get(latestId)}
-      {@const summary = root.thread_summary
-        ? {
-            ...root.thread_summary,
-            latest_body:
-              (latestItem && replyPreviewBody(latestItem.content)) ||
-              root.thread_summary.latest_body,
-            latest_sender: root.thread_summary.latest_sender ?? latestItem?.sender ?? null,
-            latest_timestamp: root.thread_summary.latest_timestamp ?? latestItem?.timestamp ?? null,
-          }
-        : null}
+      {const rootId = $derived(root.event_id ?? root.id)}
+      {const latestId = $derived(root.thread_summary?.latest_event_id ?? null)}
+      {const latestItem = $derived(source.latestById.get(latestId))}
+      {const summary = $derived(
+        root.thread_summary
+          ? {
+              ...root.thread_summary,
+              latest_body:
+                (latestItem && replyPreviewBody(latestItem.content)) ||
+                root.thread_summary.latest_body,
+              latest_sender: root.thread_summary.latest_sender ?? latestItem?.sender ?? null,
+              latest_timestamp:
+                root.thread_summary.latest_timestamp ?? latestItem?.timestamp ?? null,
+            }
+          : null
+      )}
       <li>
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
@@ -136,11 +141,13 @@
     {/each}
   </ul>
 {:else if !source.loading && !source.error}
-  <p class="thread-list-status">
-    {source.items.length > 0
+  <EmptyState
+    icon={YarnIcon}
+    title={source.items.length > 0
       ? i18n.t('timeline.threadsUnreadEmpty')
       : i18n.t('timeline.threadsEmpty')}
-  </p>
+    compact
+  />
 {/if}
 
 {#if source.error}

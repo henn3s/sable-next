@@ -52,6 +52,7 @@ fn group(direct: Option<bool>, room_name: &str) -> bool {
 )]
 struct Policy {
     enabled: bool,
+    names: bool,
     content: bool,
     encrypted_content: bool,
     sounds: bool,
@@ -64,6 +65,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             enabled: false,
+            names: true,
             content: false,
             encrypted_content: false,
             sounds: false,
@@ -89,14 +91,11 @@ fn policy(root: &Path) -> Policy {
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_sounds(root: *const c_char) -> bool {
-    if root.is_null() {
+    // SAFETY: the caller guarantees a valid C string for this call.
+    let Some(root) = (unsafe { c_str(root) }) else {
         return false;
-    }
+    };
     std::panic::catch_unwind(|| {
-        // SAFETY: the caller guarantees a valid C string for this call.
-        let Ok(root) = (unsafe { CStr::from_ptr(root) }).to_str() else {
-            return false;
-        };
         let settings = policy(Path::new(root));
         settings.enabled && settings.sounds
     })
@@ -111,17 +110,25 @@ pub unsafe extern "C" fn sable_push_sounds(root: *const c_char) -> bool {
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_notify_once(root: *const c_char) -> bool {
-    if root.is_null() {
+    // SAFETY: the caller guarantees a valid C string for this call.
+    let Some(root) = (unsafe { c_str(root) }) else {
         return false;
+    };
+    std::panic::catch_unwind(|| policy(Path::new(root)).notify_once).unwrap_or(false)
+}
+
+/// # Safety
+/// `ptr` must be null or a valid NUL-terminated string that outlives the returned slice.
+#[expect(
+    unsafe_code,
+    reason = "reads strings passed by the notification service extension"
+)]
+unsafe fn c_str<'a>(ptr: *const c_char) -> Option<&'a str> {
+    if ptr.is_null() {
+        return None;
     }
-    std::panic::catch_unwind(|| {
-        // SAFETY: the caller guarantees a valid C string for this call.
-        let Ok(root) = (unsafe { CStr::from_ptr(root) }).to_str() else {
-            return false;
-        };
-        policy(Path::new(root)).notify_once
-    })
-    .unwrap_or(false)
+    // SAFETY: the caller guarantees a valid C string.
+    unsafe { CStr::from_ptr(ptr) }.to_str().ok()
 }
 
 fn notification(payload: &Value) -> &Value {
@@ -189,6 +196,7 @@ struct ContentPushOut {
     noisy: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     highlight: bool,
+    interruption: Interruption,
     #[serde(skip_serializing_if = "Option::is_none")]
     unread: Option<u64>,
     invite: bool,
@@ -202,6 +210,25 @@ struct ContentPushOut {
     members: Option<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     read_rooms: Vec<String>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Interruption {
+    TimeSensitive,
+    Active,
+    Passive,
+}
+
+/// A highlight breaks through, a low priority room stays quiet.
+const fn interruption(highlight: bool, low_priority: bool) -> Interruption {
+    if highlight {
+        Interruption::TimeSensitive
+    } else if low_priority {
+        Interruption::Passive
+    } else {
+        Interruption::Active
+    }
 }
 
 #[derive(Serialize)]
@@ -428,6 +455,7 @@ struct InviteContent {
 
 const HIDDEN_BODY: &str = "New message";
 const ENCRYPTED_BODY: &str = "Encrypted message";
+const HIDDEN_TITLE: &str = "Sable";
 const INVITE_TITLE: &str = "New Invitation";
 
 fn is_invite(event: &Value) -> bool {
@@ -671,6 +699,9 @@ struct Alert<'a> {
 
 impl Alert<'_> {
     async fn sender_name(&self, sender_id: Option<&str>, content: Option<&Value>) -> String {
+        if !policy(self.root).names {
+            return String::new();
+        }
         let display_name = self.target.sender_display_name.as_deref();
         match &self.session {
             Some(session) => session.sender_name(sender_id, display_name, content).await,
@@ -685,7 +716,7 @@ impl Alert<'_> {
         content: Option<&Value>,
         invite: bool,
     ) -> PushMedia {
-        match (sender_id, session) {
+        let media = match (sender_id, session) {
             (Some(sender), Some(session)) if !invite => {
                 self.stage.set("media");
                 optional_work(self.optional_deadline, |deadline| {
@@ -700,6 +731,14 @@ impl Alert<'_> {
                 .await
             }
             _ => PushMedia::default(),
+        };
+        if policy(self.root).names {
+            return media;
+        }
+        PushMedia {
+            direct: media.direct,
+            low_priority: media.low_priority,
+            ..PushMedia::default()
         }
     }
 
@@ -724,6 +763,8 @@ impl Alert<'_> {
         let invite = self.event.as_ref().is_some_and(is_invite);
         let title = if invite {
             INVITE_TITLE
+        } else if !current.names {
+            HIDDEN_TITLE
         } else {
             [room_name, sender]
                 .into_iter()
@@ -796,7 +837,11 @@ impl Alert<'_> {
         let media = self
             .media(session.as_ref(), sender_id.as_deref(), content, invite)
             .await;
-        let room_name = media.room_name.unwrap_or(room_name);
+        let room_name = if current.names {
+            media.room_name.unwrap_or(room_name)
+        } else {
+            String::new()
+        };
         let message = self.message(&current, &sender, &room_name);
         let members = session.as_ref().and_then(PushSession::joined_members);
         drop(session);
@@ -817,19 +862,21 @@ impl Alert<'_> {
             .unwrap_or(false)
             || self.fetched_noisy
             || rings(self.notification);
+        let highlight = highlighted(self.notification) || self.target.mention == Some(true);
         let content = ContentPushOut {
             title: message.title,
             body: message.body,
             text: message.text,
             sender,
-            sender_id,
+            sender_id: sender_id.filter(|_| current.names),
             unread: self.target.unread(),
             event_id: self.target.event_id.filter(|event| !event.is_empty()),
             room_id: self.room_id.to_owned(),
             user_id: user,
             sounds: current.sounds,
             noisy,
-            highlight: highlighted(self.notification) || self.target.mention == Some(true),
+            highlight,
+            interruption: interruption(highlight, media.low_priority),
             invite: message.invite,
             active_elsewhere,
             group: group(media.direct, &room_name),
@@ -1003,11 +1050,8 @@ async fn render_enabled(
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_install_keychain(group: *const c_char) -> bool {
-    if group.is_null() {
-        return false;
-    }
     // SAFETY: the caller guarantees a valid C string for the duration of this call.
-    let Ok(group) = unsafe { CStr::from_ptr(group) }.to_str() else {
+    let Some(group) = (unsafe { c_str(group) }) else {
         return false;
     };
     sable_core::secrets::install_os_keyring(group.to_owned(), Some(group)).is_ok()
@@ -1025,11 +1069,11 @@ pub unsafe extern "C" fn sable_push_render(
     root: *const c_char,
     payload: *const c_char,
 ) -> *mut c_char {
-    if root.is_null() || payload.is_null() {
+    if payload.is_null() {
         return std::ptr::null_mut();
     }
     // SAFETY: the caller guarantees valid C strings for the duration of this call.
-    let Ok(root) = unsafe { CStr::from_ptr(root) }.to_str() else {
+    let Some(root) = (unsafe { c_str(root) }) else {
         return std::ptr::null_mut();
     };
     for killed in progress::take_killed(Path::new(root)) {
@@ -1038,7 +1082,7 @@ pub unsafe extern "C" fn sable_push_render(
     let stage = Progress::start(Path::new(root));
     let rendered = std::panic::catch_unwind(|| {
         // SAFETY: same contract as root above.
-        let payload = unsafe { CStr::from_ptr(payload) }.to_str().ok();
+        let payload = unsafe { c_str(payload) };
         let Some(payload) = payload.and_then(|payload| serde_json::from_str(payload).ok()) else {
             return (None, Some(Issue::Payload));
         };
@@ -1139,18 +1183,11 @@ impl Issue {
 )]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sable_push_report(root: *const c_char, issue: *const c_char) {
-    if root.is_null() || issue.is_null() {
+    // SAFETY: the caller guarantees valid C strings for this call.
+    let (Some(root), Some(name)) = (unsafe { c_str(root) }, unsafe { c_str(issue) }) else {
         return;
-    }
+    };
     let _ = std::panic::catch_unwind(|| {
-        // SAFETY: the caller guarantees valid C strings for this call.
-        let Ok(root) = (unsafe { CStr::from_ptr(root) }).to_str() else {
-            return;
-        };
-        // SAFETY: same contract as root above.
-        let Ok(name) = (unsafe { CStr::from_ptr(issue) }).to_str() else {
-            return;
-        };
         let (issue, snapshot) = match name {
             "payload" => (Issue::Payload, None),
             "keychain" => (Issue::Keychain, None),
@@ -1558,6 +1595,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(body(&payload).await, Some(json!("New message")));
+        std::fs::write(
+            root.join("push-policy.json"),
+            r#"{"enabled":true,"names":false,"content":false}"#,
+        )
+        .unwrap();
+        let named = json!({"user_id":"@alice:example.org","notification":{
+            "room_id":"!room:example.org","type":"m.room.message","sender":"@bob:example.org",
+            "sender_display_name":"Bob","room_name":"Secret plans","content":{"body":"private"}
+        }});
+        let hidden = rendered(&root, &named).await.unwrap();
+        assert_eq!(hidden["title"], "Sable");
+        assert_eq!(hidden["body"], "New message");
+        assert!(!hidden.to_string().to_lowercase().contains("bob"));
+        assert!(!hidden.to_string().contains("Secret plans"));
+        let calling = json!({"user_id":"@alice:example.org","notification":{
+            "room_id":"!room:example.org","type":"org.matrix.msc4075.rtc.notification","sender":"@bob:example.org",
+            "sender_display_name":"Bob","content":{"notification_type":"ring",
+                "sender_ts":4_000_000_000_000_i64,"lifetime":30_000}
+        }});
+        let hidden = rendered(&root, &calling).await.unwrap();
+        assert!(!hidden.to_string().to_lowercase().contains("bob"));
         let ringing = json!({"user_id":"@alice:example.org","notification":{
             "room_id":"!room:example.org","type":"org.matrix.msc4075.rtc.notification","sender":"@bob:example.org",
             "sender_display_name":"\u{200b}\u{2800}",
@@ -1965,6 +2023,7 @@ mod tests {
                         "user_id": "@alice:example.org",
                         "sounds": true,
                         "noisy": false,
+                        "interruption": "active",
                         "invite": false,
                         "active_elsewhere": false,
                         "group": true,
@@ -2045,6 +2104,7 @@ mod tests {
                 sounds: false,
                 noisy: true,
                 highlight: true,
+                interruption: Interruption::TimeSensitive,
                 unread: Some(4),
                 invite: false,
                 active_elsewhere: true,
@@ -2059,12 +2119,21 @@ mod tests {
             json!({
                 "title": "t", "body": "b", "text": "x", "sender": "s", "sender_id": null,
                 "event_id": null, "room_id": "!r", "user_id": "@u", "sounds": false,
-                "noisy": true, "highlight": true, "unread": 4, "invite": false, "active_elsewhere": true, "group": false,
+                "noisy": true, "highlight": true, "interruption": "time_sensitive", "unread": 4, "invite": false, "active_elsewhere": true, "group": false,
                 "sender_avatar": "mxc://a", "room_avatar": null, "image": null, "members": 3,
                 "read_rooms": ["!a:example.org"]
             })
             .to_string()
         );
+    }
+
+    #[test]
+    fn interruption_follows_highlight_then_low_priority() {
+        use Interruption::{Active, Passive, TimeSensitive};
+        assert_eq!(interruption(true, false), TimeSensitive);
+        assert_eq!(interruption(true, true), TimeSensitive);
+        assert_eq!(interruption(false, true), Passive);
+        assert_eq!(interruption(false, false), Active);
     }
 
     #[test]

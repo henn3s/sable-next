@@ -1048,6 +1048,32 @@ async fn an_unevaluated_encrypted_event_is_discarded_when_every_encrypted_event_
 }
 
 #[tokio::test]
+async fn a_pushed_state_change_is_discarded() {
+    use matrix_sdk::ruma::push::{Action, NewPushRule, NewSimplePushRule};
+
+    let mut rules = Ruleset::server_default(user_id!("@alice:example.org"));
+    rules
+        .insert(
+            NewPushRule::Room(NewSimplePushRule::new(
+                COLD_ROOM.try_into().unwrap(),
+                vec![Action::Notify],
+            )),
+            None,
+            None,
+        )
+        .unwrap();
+    let fixture = ColdFixture::new("fetch-state", cold_room_with_members(), Some(rules)).await;
+    let topic = json!({"type": "m.room.topic", "event_id": "$topic", "state_key": "",
+        "sender": "@sender:example.org", "origin_server_ts": 1,
+        "content": {"topic": "changed"}});
+
+    let fetched = fetch(&fixture, "A", topic).await;
+
+    assert!(matches!(fetched, PushFetchView::Discard), "{fetched:?}");
+    remove_data_dir(&fixture.data_dir).await;
+}
+
+#[tokio::test]
 async fn a_push_in_a_joined_room_is_fetched_without_syncing_account_data() {
     let fixture = ColdFixture::new("fetch-context", cold_room_with_members(), None).await;
     let _sync = fixture
@@ -1104,9 +1130,9 @@ async fn read_rooms_asks_only_for_the_rooms_still_shown() {
         .and(body_json(json!({
             "conn_id": "read-rooms",
             "room_subscriptions": {
-                "!read:example.org": {"timeline_limit": 1},
-                "!unread:example.org": {"timeline_limit": 1},
-                "!left:example.org": {"timeline_limit": 1},
+                "!read:example.org": {"timeline_limit": 1, "required_state": [["m.room.create", ""]]},
+                "!unread:example.org": {"timeline_limit": 1, "required_state": [["m.room.create", ""]]},
+                "!left:example.org": {"timeline_limit": 1, "required_state": [["m.room.create", ""]]},
             },
             "extensions": {"receipts": {"enabled": true, "rooms": ["*"]}},
         })))
@@ -1469,6 +1495,14 @@ async fn a_group_is_named_as_in_the_room_list() {
     assert_eq!(media.room_name, expected);
 
     remove_data_dir(&fixture.data_dir).await;
+}
+
+#[test]
+fn a_custom_emoji_shows_its_shortcode_and_the_quoted_reply_is_dropped() {
+    let content = json!({"msgtype": "m.text", "body": "> <@a:x> q\n\nhi :blob:",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "<mx-reply><blockquote>q</blockquote></mx-reply>hi <img data-mx-emoticon src=\"mxc://example.org/blob\" alt=\":blob:\">"});
+    assert_eq!(super::push_preview(&content).as_deref(), Some("hi :blob:"));
 }
 
 #[tokio::test]

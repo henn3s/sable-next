@@ -271,7 +271,7 @@
 </script>
 
 {#snippet boardButton(id: BoardTab, props: HTMLButtonAttributes)}
-  {@const Icon = triggerIcons[id]}
+  {const Icon = $derived(triggerIcons[id])}
   <button
     {...mergeProps(props as HTMLButtonAttributes & Record<string, unknown>, {
       onclick: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
@@ -393,8 +393,12 @@
       variant="sheet"
       unicode
       {gifs}
-      onPick={pick}
-      onPickUnicode={pickUnicode}
+      onPick={(image, usage) => {
+        pick(image, usage, usage === 'emoticon' && preferences.keepEmojiSheetOpen);
+      }}
+      onPickUnicode={(emoji) => {
+        pickUnicode(emoji, preferences.keepEmojiSheetOpen);
+      }}
       onPickGif={pickGif}
     />
   </BottomSheet>

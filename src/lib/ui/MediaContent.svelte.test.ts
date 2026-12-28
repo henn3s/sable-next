@@ -13,7 +13,7 @@ import { core } from '#lib/core/__mocks__/context.js';
 import { WAVEFORM_BUCKETS } from '#lib/ui/voice-waveform.js';
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({ promise: new Promise(() => {}), destroy: () => Promise.resolve() }),
 }));
@@ -196,7 +196,7 @@ test('falls back to the plain audio player when there is no waveform', async () 
   expect(screen.getByRole('button', { name: 'Play clip.ogg' })).toBeInTheDocument();
   expect(screen.getByRole('slider', { name: 'Seek' })).toHaveAttribute(
     'aria-valuetext',
-    '00:00 / XX:XX'
+    '0:00 / XX:XX'
   );
 });
 
@@ -335,8 +335,12 @@ test('a video the platform cannot decode offers a download instead', async () =>
   await userEvent.click(screen.getByRole('button', { name: /^Play / }));
   await settle();
 
-  document.querySelector('video')?.dispatchEvent(new Event('error'));
-  await settle();
+  const load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    document.querySelector('video')?.dispatchEvent(new Event('error'));
+    await settle();
+  }
+  load.mockRestore();
 
   expect(document.querySelector('video')).toBeNull();
   expect(screen.getByText(/can't be played on this device/)).toBeTruthy();

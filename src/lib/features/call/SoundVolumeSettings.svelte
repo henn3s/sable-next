@@ -15,6 +15,7 @@
   import SpeakerSlashIcon from 'phosphor-svelte/lib/SpeakerSlashIcon';
   import MonitorArrowUpIcon from 'phosphor-svelte/lib/MonitorArrowUpIcon';
   import PhoneIcon from 'phosphor-svelte/lib/PhoneIcon';
+  import SmileyIcon from 'phosphor-svelte/lib/SmileyIcon';
   import VideoCameraIcon from 'phosphor-svelte/lib/VideoCameraIcon';
   import MicrophoneIcon from 'phosphor-svelte/lib/MicrophoneIcon';
   import type { Component } from 'svelte';
@@ -115,6 +116,13 @@
       category: 'calls',
     },
     {
+      label: 'sounds.call_reaction',
+      preference: 'soundsCallReactionVolume',
+      icon: SmileyIcon,
+      sound: 'reaction_generic',
+      category: 'calls',
+    },
+    {
       label: 'sounds.incoming_call',
       preference: 'soundsIncomingCallVolume',
       icon: PhoneIcon,
@@ -134,7 +142,7 @@
 </script>
 
 {#snippet soundSnippet(sound: Sound)}
-  {@const Icon = sound.icon}
+  {const Icon = $derived(sound.icon)}
   <SettingsRow
     id={`sound-volume-${sound.sound}`}
     title={i18n.t(sound.label)}

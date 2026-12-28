@@ -51,7 +51,7 @@
 {#if replaced.length > 0 && collapsed}
   <ul class="replaced-collapsed" aria-label={i18n.t('room.replacedTitle')}>
     {#each replaced as room (room.room_id)}
-      {@const name = room.name ?? room.room_id}
+      {const name = $derived(room.name ?? room.room_id)}
       <li aria-label={name}>
         <Tooltip label={name}>
           {#snippet trigger({ props })}
@@ -75,16 +75,16 @@
       >
         {i18n.t('room.replacedTitle')}
         {#if pendingCount > 0}<span class="count">{pendingCount}</span>{/if}
-        <span class={['caret', { closed: replacedRoomsClosed() }]} aria-hidden="true"
-          ><CaretDownIcon /></span
-        >
+        <span class={['caret', { closed: replacedRoomsClosed() }]} aria-hidden="true">
+          <CaretDownIcon />
+        </span>
       </button>
     </h3>
     {#if !replacedRoomsClosed()}
       <ul id={listId}>
         {#each replaced as room (room.room_id)}
-          {@const name = room.name ?? room.room_id}
-          {@const handled = isReplacedRoomDismissed(room.room_id)}
+          {const name = $derived(room.name ?? room.room_id)}
+          {const handled = $derived(isReplacedRoomDismissed(room.room_id))}
           <li class={{ handled }}>
             <!-- eslint-disable svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself -->
             <a
@@ -166,7 +166,7 @@
     font-size: var(--font-size-label);
     font-weight: var(--font-weight-500);
     gap: var(--space-200);
-    height: var(--control-height-medium);
+    height: var(--control-height-small);
     opacity: var(--opacity-p300);
     padding: 0 var(--space-200);
     text-align: start;
@@ -222,7 +222,6 @@
 
   ul {
     display: grid;
-    gap: var(--space-100);
     list-style: none;
     margin: var(--space-100) 0 0;
     padding: 0;
@@ -233,7 +232,7 @@
     border-radius: var(--radius);
     display: flex;
     gap: var(--space-200);
-    min-height: var(--control-height-medium);
+    min-height: 2.25rem;
     min-width: 0;
     padding: 0 var(--space-100) 0 var(--space-200);
   }

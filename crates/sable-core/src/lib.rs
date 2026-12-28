@@ -11,6 +11,7 @@ mod auth;
 pub mod binding;
 mod bookmarks;
 mod bot_commands;
+mod bridge_badges_view;
 mod calendar;
 mod calls;
 mod cosmetics;
@@ -20,6 +21,7 @@ mod dehydrated_device;
 mod delayed_events;
 mod encryption_details;
 mod errors;
+mod event_lookup;
 mod gestures;
 pub use errors::CoreError;
 pub(crate) use errors::ResultExt;
@@ -34,22 +36,28 @@ mod invites;
 mod key_backup;
 mod lenient;
 mod lifecycle;
+mod link_embeds;
 mod link_previews;
 pub mod matrix_html;
 mod media;
 mod media_health;
+mod media_kind;
 mod member_look;
+mod member_view;
 mod messages;
 #[cfg(not(target_family = "wasm"))]
 pub mod network_proxy;
 pub mod nicknames;
 pub mod notifications;
 mod oauth_metadata;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod open_databases;
 mod outgoing;
 mod pack_edits;
 mod password_reset;
 mod personas;
 mod pin_marker;
+mod pin_view;
 pub mod polls;
 mod power_levels;
 mod presence;
@@ -76,11 +84,13 @@ mod room_widgets;
 mod rooms;
 mod routing;
 mod rtc;
+mod rules_view;
 mod scheduled;
 mod sealed_account_data;
 pub mod search;
 #[cfg(not(target_family = "wasm"))]
 pub mod secrets;
+pub mod served_media;
 pub mod session;
 mod settings;
 mod signed_in;
@@ -88,6 +98,8 @@ mod space_parents;
 pub mod spaces;
 mod sticker_history;
 pub mod store;
+#[cfg(not(target_family = "wasm"))]
+mod store_close;
 mod store_disposal;
 #[cfg(not(target_family = "wasm"))]
 mod store_encryption;
@@ -96,18 +108,22 @@ mod store_reads;
 mod subscriptions;
 mod supervisor;
 mod sync_support;
+mod task_list;
 mod tasks;
 #[cfg(test)]
 mod test_support;
 mod thread_receipts;
+mod thread_sidebar_view;
 mod timeline_overlay;
 mod timelines;
 pub mod tls;
 mod tunnel;
+mod upload_progress;
 mod usage_history;
 mod utd;
 mod verification;
 pub mod view;
+mod view_task;
 mod watchers;
 pub mod webpush;
 
@@ -203,6 +219,7 @@ pub struct Core {
     room_list_options: watch::Sender<protocol::RoomListOptionsView>,
     dm_spaces_changed: watch::Sender<()>,
     media_health: parking_lot::Mutex<media_health::MediaHealth>,
+    served_media: parking_lot::Mutex<served_media::Registry>,
     media_downloads: tokio::sync::Semaphore,
     tunnel: tunnel::Tunnel,
     accounts: Mutex<Option<AccountRegistry>>,
@@ -213,7 +230,8 @@ pub struct Core {
     activity: activity::Activity,
     session_step: parking_lot::Mutex<&'static str>,
     supervisor: supervisor::Supervisor,
-    foreground_paginations: AtomicU32,
+    foreground: watch::Sender<Foreground>,
+    sync_fresh: AtomicBool,
 }
 
 struct CallSession {
@@ -227,15 +245,47 @@ struct CallSession {
     _handlers: Vec<matrix_sdk::event_handler::EventHandlerDropGuard>,
 }
 
-pub(crate) struct ForegroundPagination {
-    core: Arc<Core>,
+const FOREGROUND_HOLD: std::time::Duration = std::time::Duration::from_secs(30);
+
+#[derive(Default)]
+struct Foreground {
+    started: u64,
+    holds: HashMap<u64, web_time::Instant>,
 }
 
-impl Drop for ForegroundPagination {
-    fn drop(&mut self) {
+impl Foreground {
+    fn hold(&mut self, work: u64) {
+        self.holds
+            .insert(work, web_time::Instant::now() + FOREGROUND_HOLD);
+    }
+
+    fn remaining(&self) -> Option<std::time::Duration> {
+        self.holds
+            .values()
+            .max()?
+            .checked_duration_since(web_time::Instant::now())
+            .filter(|remaining| !remaining.is_zero())
+    }
+}
+
+pub(crate) struct ForegroundWork {
+    core: Arc<Core>,
+    id: u64,
+}
+
+impl ForegroundWork {
+    pub(crate) fn renew(&self) {
         self.core
-            .foreground_paginations
-            .fetch_sub(1, Ordering::Relaxed);
+            .foreground
+            .send_modify(|foreground| foreground.hold(self.id));
+    }
+}
+
+impl Drop for ForegroundWork {
+    fn drop(&mut self) {
+        self.core.foreground.send_modify(|foreground| {
+            foreground.holds.remove(&self.id);
+        });
     }
 }
 
@@ -293,6 +343,7 @@ pub(crate) struct SessionState {
     accepted_rules: parking_lot::Mutex<HashMap<OwnedRoomId, i64>>,
     scalar_tokens: parking_lot::Mutex<HashMap<String, String>>,
     cosmetics_fetches: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
+    send_orders: parking_lot::Mutex<HashMap<OwnedRoomId, Arc<Mutex<()>>>>,
     key_backup_downloads: tokio::sync::Semaphore,
     key_backup_download: parking_lot::Mutex<Option<protocol::KeyBackupDownloadView>>,
     preview_images: parking_lot::Mutex<
@@ -301,6 +352,13 @@ pub(crate) struct SessionState {
     operations: std::sync::atomic::AtomicUsize,
     operations_done: tokio::sync::Notify,
     tasks_stopped: AtomicBool,
+    member_signals: tokio::sync::broadcast::Sender<member_view::MemberSignal>,
+    pin_signals: tokio::sync::broadcast::Sender<pin_view::PinSignal>,
+    rules_signals: tokio::sync::broadcast::Sender<rules_view::RulesSignal>,
+    bridge_badges_signals: tokio::sync::broadcast::Sender<bridge_badges_view::BridgeBadgesSignal>,
+    thread_sidebar_signals:
+        tokio::sync::broadcast::Sender<thread_sidebar_view::ThreadSidebarSignal>,
+    task_list: task_list::TaskList,
 }
 
 impl Default for SessionState {
@@ -346,6 +404,7 @@ impl Default for SessionState {
             accepted_rules: parking_lot::Mutex::new(HashMap::new()),
             scalar_tokens: parking_lot::Mutex::new(HashMap::new()),
             cosmetics_fetches: parking_lot::Mutex::new(HashMap::new()),
+            send_orders: parking_lot::Mutex::new(HashMap::new()),
             key_backup_downloads: tokio::sync::Semaphore::new(1),
             key_backup_download: parking_lot::Mutex::new(None),
             preview_images: parking_lot::Mutex::new(hashlink::LruCache::new(
@@ -354,6 +413,12 @@ impl Default for SessionState {
             operations: std::sync::atomic::AtomicUsize::new(0),
             operations_done: tokio::sync::Notify::new(),
             tasks_stopped: AtomicBool::new(false),
+            member_signals: tokio::sync::broadcast::channel(256).0,
+            pin_signals: tokio::sync::broadcast::channel(256).0,
+            rules_signals: tokio::sync::broadcast::channel(64).0,
+            bridge_badges_signals: tokio::sync::broadcast::channel(64).0,
+            thread_sidebar_signals: tokio::sync::broadcast::channel(256).0,
+            task_list: task_list::TaskList::default(),
         }
     }
 }
@@ -392,6 +457,15 @@ enum SubscriptionKind {
     Other,
     LiveTimeline(OwnedRoomId),
     FocusedTimeline(OwnedRoomId),
+}
+
+impl SubscriptionKind {
+    const fn room(&self) -> Option<&OwnedRoomId> {
+        match self {
+            Self::LiveTimeline(room) | Self::FocusedTimeline(room) => Some(room),
+            Self::Other => None,
+        }
+    }
 }
 
 pub(crate) fn now_ms() -> u64 {
@@ -435,7 +509,8 @@ impl Core {
             shut_down: AtomicBool::new(false),
             activity: activity::Activity::new(),
             next_subscription: AtomicU32::new(1),
-            foreground_paginations: AtomicU32::new(0),
+            foreground: watch::Sender::new(Foreground::default()),
+            sync_fresh: AtomicBool::new(false),
             next_log_id: AtomicU64::new(1),
             next_registration_attempt: AtomicU64::new(1),
             lifecycle: lifecycle::Lifecycle::new(),
@@ -450,6 +525,7 @@ impl Core {
             room_list_options: watch::Sender::new(protocol::RoomListOptionsView::default()),
             dm_spaces_changed: watch::Sender::new(()),
             media_health: parking_lot::Mutex::new(media_health::MediaHealth::default()),
+            served_media: parking_lot::Mutex::default(),
             media_downloads: tokio::sync::Semaphore::new(media::MAX_MEDIA_DOWNLOADS),
             tunnel: tunnel::Tunnel::new(),
             accounts: Mutex::new(None),
@@ -477,6 +553,11 @@ impl Core {
                 let base = std::path::Path::new(&core.store_id);
                 std::fs::canonicalize(base).unwrap_or_else(|_| base.into()) == wanted
             })
+    }
+
+    #[must_use]
+    pub fn notification_names(&self) -> bool {
+        self.settings.notification_names.load(Ordering::Relaxed)
     }
 
     #[must_use]
@@ -543,8 +624,18 @@ impl Core {
         }
     }
 
-    pub(crate) fn foreground_paginations(&self) -> u32 {
-        self.foreground_paginations.load(Ordering::Relaxed)
+    pub(crate) fn foreground_busy(&self) -> bool {
+        self.foreground.borrow().remaining().is_some()
+    }
+
+    pub(crate) async fn wait_for_foreground(&self) {
+        let mut foreground = self.foreground.subscribe();
+        loop {
+            let Some(remaining) = foreground.borrow_and_update().remaining() else {
+                return;
+            };
+            let _ = matrix_sdk::timeout::timeout(foreground.changed(), remaining).await;
+        }
     }
 
     pub async fn update_app_in_foreground(self: &Arc<Self>, foreground: bool) {
@@ -559,9 +650,17 @@ impl Core {
             && self.search_network.allows_crawl()
     }
 
-    pub(crate) fn begin_foreground_pagination(self: &Arc<Self>) -> ForegroundPagination {
-        self.foreground_paginations.fetch_add(1, Ordering::Relaxed);
-        ForegroundPagination { core: self.clone() }
+    pub(crate) fn begin_foreground_work(self: &Arc<Self>) -> ForegroundWork {
+        let mut id = 0;
+        self.foreground.send_modify(|foreground| {
+            foreground.started += 1;
+            id = foreground.started;
+            foreground.hold(id);
+        });
+        ForegroundWork {
+            core: self.clone(),
+            id,
+        }
     }
 
     pub(crate) fn allocate_subscription(&self) -> SubscriptionId {
@@ -724,6 +823,18 @@ impl SignedIn {
         );
     }
 
+    pub(crate) fn on_event<Ev, Ctx, H>(&self, handler: H)
+    where
+        Ev: matrix_sdk::event_handler::SyncEvent
+            + serde::de::DeserializeOwned
+            + matrix_sdk::SendOutsideWasm
+            + 'static,
+        H: matrix_sdk::event_handler::EventHandler<Ev, Ctx>,
+    {
+        let handle = self.client().add_event_handler(handler);
+        self.track_session_handler(self.client(), handle);
+    }
+
     pub(crate) fn track_session_handler(
         &self,
         client: &matrix_sdk::Client,
@@ -833,6 +944,22 @@ impl SignedIn {
         Ok(())
     }
 
+    pub(crate) async fn put_room_account_data(
+        &self,
+        room: &matrix_sdk::Room,
+        event_type: &str,
+        content: &impl serde::Serialize,
+        label: &str,
+    ) -> Result<(), RpcError> {
+        let raw = Raw::new(content)
+            .or_failed(self.core(), label)?
+            .cast_unchecked();
+        room.set_account_data_raw(event_type.into(), raw)
+            .await
+            .or_failed(self.core(), label)?;
+        Ok(())
+    }
+
     /// Reads `event_types` in order from the server and hands the first one
     /// found to `update`, which returns what to write or `None` to leave it.
     /// The write goes to the first type. Returns the document as it stands.
@@ -868,6 +995,23 @@ impl SignedIn {
             .ok_or_else(|| self.core().failed(label, "no account data type to write"))?;
         self.set_account_data(target, &content).await?;
         Ok(Some(content))
+    }
+
+    pub(crate) async fn first_account_data(
+        &self,
+        event_types: &[&str],
+        label: &str,
+    ) -> Result<Option<serde_json::Value>, RpcError> {
+        for event_type in event_types {
+            let content = self
+                .global_account_data((*event_type).into(), label)
+                .await?
+                .and_then(|raw| raw.deserialize_as::<serde_json::Value>().ok());
+            if content.is_some() {
+                return Ok(content);
+            }
+        }
+        Ok(None)
     }
 
     /// `None` when the server holds none of `event_types`.
@@ -1137,7 +1281,7 @@ mod tests {
                 ruma::api::error::UnknownTokenErrorData::new(),
             ))
             .unwrap();
-        session.watch_session_changes(receiver, 1);
+        session.watch_session_changes(receiver);
 
         assert_eq!(
             ended_reason(&mut events).await.as_deref(),
@@ -1158,7 +1302,7 @@ mod tests {
         changes
             .send(matrix_sdk::SessionChange::UnknownToken(data))
             .unwrap();
-        session.watch_session_changes(receiver, 1);
+        session.watch_session_changes(receiver);
 
         assert_eq!(
             ended_reason(&mut events).await.as_deref(),

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n } from '#lib/i18n.ts';
+  import { redact } from '#lib/privacy/redact.js';
   import BackIcon from 'phosphor-svelte/lib/CaretLeftIcon';
   import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
   import PanelHeader from '#lib/ui/primitives/PanelHeader.svelte';
@@ -20,7 +21,6 @@
   import FormattedBody from './messages/FormattedBody.svelte';
   import BottomSheet from '#lib/ui/primitives/BottomSheet.svelte';
   import Tabs from '#lib/ui/Tabs.svelte';
-  import type { RoomPanels } from './room-panels.svelte';
   import type { RoomMemberLoader } from '#lib/rooms/room-members.svelte.ts';
   import { useCoreClient } from '#lib/core/context.ts';
   import type { RoomSession } from './room-session.svelte';
@@ -40,7 +40,6 @@
   import WidgetView from '../widgets/WidgetView.svelte';
 
   interface Props {
-    panels: RoomPanels;
     open: boolean;
     room: RoomListItemView;
     roomSession: RoomSession;
@@ -269,7 +268,7 @@
           </h1>
           {#if room.canonical_alias}
             <span class="subtitle">
-              {room.canonical_alias}
+              {redact(room.canonical_alias)}
             </span>
           {/if}
           <div class="room-badges">

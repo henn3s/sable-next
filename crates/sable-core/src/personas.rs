@@ -792,18 +792,9 @@ fn room_defaults_to_write(
 const MAX_FIELD_BYTES: usize = 255;
 
 fn clamp_field(value: &str) -> String {
-    value
-        .chars()
-        .filter(|character| *character != '\0')
-        .scan(0usize, |used, character| {
-            let next = *used + character.len_utf8();
-            if next > MAX_FIELD_BYTES {
-                return None;
-            }
-            *used = next;
-            Some(character)
-        })
-        .collect()
+    let mut text = value.replace('\0', "");
+    text.truncate(text.floor_char_boundary(MAX_FIELD_BYTES));
+    text
 }
 
 #[derive(Serialize)]
@@ -847,11 +838,29 @@ pub(crate) fn profile_extra_content(profile: &PerMessageProfileView) -> Map<Stri
         .collect()
 }
 
+pub(crate) fn persona_extra(persona: Option<&PerMessageProfileView>) -> Option<Map<String, Value>> {
+    persona.map(|persona| profile_extra_content(&without_fallback(persona)))
+}
+
 pub(crate) fn without_fallback(profile: &PerMessageProfileView) -> PerMessageProfileView {
     PerMessageProfileView {
         has_fallback: false,
         ..profile.clone()
     }
+}
+
+fn plain_html(text: &str) -> String {
+    let escaped = html_escape::encode_text(text);
+    let mut out = String::with_capacity(escaped.len());
+    let mut chars = escaped.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' if chars.peek() == Some(&' ') => out.push_str("&nbsp;"),
+            '\n' => out.push_str("<br/>"),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 pub(crate) fn fallback_body(
@@ -884,10 +893,7 @@ pub(crate) fn fallback_body(
     let formatted = match formatted {
         Some(html) if html.starts_with(&html_prefix) => html,
         Some(html) => format!("{html_prefix}{html}"),
-        None => format!(
-            "{html_prefix}{}",
-            html_escape::encode_text(stripped).replace('\n', "<br/>")
-        ),
+        None => format!("{html_prefix}{}", plain_html(stripped)),
     };
 
     Some((
@@ -1271,10 +1277,7 @@ impl SignedIn {
             profiles: personas.iter().map(Into::into).collect(),
         })
         .or_failed(self.core(), "personas")?;
-        let mut catalog = match catalog {
-            Some(Value::Object(catalog)) => catalog,
-            _ => Map::new(),
-        };
+        let mut catalog = crate::lenient::object(catalog);
         if let Value::Object(profiles) = profiles {
             catalog.extend(profiles);
         }
@@ -1307,13 +1310,8 @@ impl SignedIn {
     }
 
     async fn put_room_catalog(&self, room: &Room, content: &Value) -> Result<(), RpcError> {
-        let raw = Raw::new(content)
-            .or_failed(self.core(), "personas")?
-            .cast_unchecked();
-        room.set_account_data_raw(CATALOG_V3.into(), raw)
+        self.put_room_account_data(room, CATALOG_V3, content, "personas")
             .await
-            .or_failed(self.core(), "personas")
-            .map(drop)
     }
 
     async fn set_room_default(&self, room: &Room, id: Option<&str>) -> Result<(), RpcError> {
@@ -1412,6 +1410,11 @@ impl SignedIn {
             account_rooms,
             disabled_rooms,
         })
+    }
+
+    pub(crate) async fn stored_personas(&self) -> Result<PersonaCatalogView, RpcError> {
+        self.catalog_view(&self.selection_documents(false).await?, false)
+            .await
     }
 
     pub(crate) async fn personas(&self) -> Result<PersonaCatalogView, RpcError> {

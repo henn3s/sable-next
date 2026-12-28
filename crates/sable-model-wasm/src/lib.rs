@@ -28,7 +28,7 @@ use sable_model::spaces::{
     SpaceChildEdge, SuggestedOverride,
 };
 use sable_model::{
-    event_preview, matrix_link, mfm, search_query, settings_merge, shortcodes, slash,
+    embed_link, event_preview, matrix_link, mfm, search_query, settings_merge, shortcodes, slash,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -115,6 +115,12 @@ pub fn parse_matrix_link(href: &str, link_host: Option<String>) -> Result<String
     json(&matrix_link::parse_matrix_link(href, link_host.as_deref()))
 }
 
+#[wasm_bindgen(js_name = nativeMatrixUri)]
+#[must_use]
+pub fn native_matrix_uri(href: &str, link_host: Option<String>) -> Option<String> {
+    matrix_link::native_matrix_uri(href, link_host.as_deref())
+}
+
 #[wasm_bindgen(js_name = parseJoinAddress)]
 pub fn parse_join_address(input: &str, link_host: Option<String>) -> Result<String, JsError> {
     json(&matrix_link::parse_join_address(
@@ -149,6 +155,14 @@ pub fn match_bot_command(line: &str, commands: &str) -> Result<String, JsError> 
 #[wasm_bindgen(js_name = draftsFromText)]
 pub fn drafts_from_text(command: &str, args: &str) -> Result<String, JsError> {
     json(&bot_commands::drafts_from_text(
+        &decode::<BotCommand>(command)?,
+        args,
+    ))
+}
+
+#[wasm_bindgen(js_name = typedDrafts)]
+pub fn typed_drafts(command: &str, args: &str) -> Result<String, JsError> {
+    json(&bot_commands::typed_drafts(
         &decode::<BotCommand>(command)?,
         args,
     ))
@@ -278,11 +292,13 @@ pub fn markdown_to_content(
     markdown: &str,
     pills: &str,
     link_host: Option<String>,
+    convert_matrix_links: bool,
 ) -> Result<String, JsError> {
     json(&markdown::markdown_to_content(
         markdown,
         &decode::<Vec<ComposerPill>>(pills)?,
         link_host.as_deref(),
+        convert_matrix_links,
     ))
 }
 
@@ -309,6 +325,11 @@ pub fn receiver_formats(text: &str) -> bool {
 #[wasm_bindgen(js_name = pronounSets)]
 pub fn pronoun_sets(text: &str) -> Result<String, JsError> {
     json(&slash::pronoun_sets(text))
+}
+
+#[wasm_bindgen(js_name = embedLink)]
+pub fn embed_link(url: &str) -> Result<String, JsError> {
+    json(&embed_link::embed_link(url))
 }
 
 #[wasm_bindgen(js_name = normalizeMfmHex)]

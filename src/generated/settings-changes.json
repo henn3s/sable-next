@@ -1,18 +1,16 @@
 {
-  "v26.12.3": {
+  "v26.12.4": {
     "added": [
-      "confirmCallSwitch",
-      "messageLongSwipeAction",
-      "messageSwipeEndAction",
-      "messageLongSwipeEndAction",
-      "doubleTapAction"
-    ],
-    "changed": []
-  },
-  "v26.12.2": {
-    "added": [
-      "inputMode",
-      "compactEmbeds"
+      "nameColorsEverywhere",
+      "keepEmojiSheetOpen",
+      "streamerMode",
+      "streamerModeAuto",
+      "streamerHidePersonalInfo",
+      "streamerNotifications",
+      "streamerMuteSounds",
+      "appLock",
+      "appLockGrace",
+      "confirmExternalLinks"
     ],
     "changed": []
   }

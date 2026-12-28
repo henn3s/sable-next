@@ -63,7 +63,12 @@
     const fromRooms = roomList.rooms
       .map((room) => room.latest_event?.sender)
       .filter((userId): userId is string => userId != null);
-    const userIds = new Set([...senders.known().map((identity) => identity.userId), ...fromRooms]);
+    const fromHits = search.hits.map((hit) => hit.sender);
+    const userIds = new Set([
+      ...senders.known().map((identity) => identity.userId),
+      ...fromRooms,
+      ...fromHits,
+    ]);
     return [...userIds].map((userId) => senders.identity(userId));
   });
   let people: SearchPerson[] = $derived(
@@ -463,6 +468,7 @@
     void goto(encoded === '' ? page.url.pathname : `${page.url.pathname}?${encoded}`, {
       replace: true,
       shallow: true,
+      state: page.state,
     });
   }
 
@@ -671,8 +677,8 @@
           {/if}
         </div>
         {#each search.groups as group (group.key)}
-          {@const room = roomList.byId(group.roomId)}
-          {@const label = roomList.labelFor(group.roomId)}
+          {const room = $derived(roomList.byId(group.roomId))}
+          {const label = $derived(roomList.labelFor(group.roomId))}
           <section class="group">
             <h2 class={{ 'screen-reader-only': panel && search.groups.length === 1 }}>
               <Avatar id={group.roomId} src={room?.avatar_url ?? null} name={label} size="small" />

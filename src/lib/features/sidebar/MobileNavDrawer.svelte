@@ -228,8 +228,7 @@
 
 <div
   class="drawer-viewport"
-  role="group"
-  aria-label={i18n.t('nav.primary')}
+  role="presentation"
   ontouchstart={handleTouchStart}
   {@attach (node) => on(node, 'touchmove', handleTouchMove, { passive: false })}
   ontouchend={() => {
@@ -251,7 +250,7 @@
     }}
     onkeydown={handleKeydown}
   ></button>
-  <p id="drawer-instructions" class="screen-reader-only">
+  <p id="drawer-instructions" hidden>
     {i18n.t('nav.mobilePanelInstructions')}
   </p>
   <div
@@ -265,9 +264,9 @@
       if (inertTimer !== undefined) settleInert();
     }}
   >
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <section
       class="drawer-panel navigation-panel"
+      role={panelsOpen && !appLayout.current ? 'main' : undefined}
       inert={!panelsOpen || appLayout.current}
       onclick={revealCurrentPage}
     >
@@ -370,6 +369,11 @@
     .drawer-track:not(.open) .content {
       view-transition-name: tab-page;
     }
+
+    .drawer-track.open .navigation-panel :global(.mobile-tools),
+    .drawer-track:not(.open) .content-panel.with-quick-tools :global(.mobile-tools) {
+      view-transition-name: tab-bar;
+    }
   }
 
   .mobile-quick-tools {
@@ -389,15 +393,24 @@
   }
 
   @media (--compact-layout) {
+    .content-panel:has(> :global([role='alert'])) {
+      --edge-inset-top: 0px;
+    }
+
+    .content-panel > :global([role='alert']) {
+      padding-block-start: calc(var(--safe-top) + var(--space-300));
+    }
+
+    .content-panel.with-back-bar,
+    .content-panel:has(> :global([role='alert'])),
+    .content-panel:has(> .content > :global([data-inset-owner~='top'])) {
+      padding-top: 0;
+    }
+
     .navigation-panel,
     .content-panel.with-quick-tools,
     .content-panel:has(> .content > :global([data-inset-owner~='bottom'])) {
       padding-bottom: calc(var(--safe-bottom) - var(--edge-inset-bottom));
-    }
-
-    .content-panel.with-back-bar,
-    .content-panel:has(> .content > :global([data-inset-owner~='top'])) {
-      padding-top: 0;
     }
   }
 

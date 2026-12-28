@@ -1841,10 +1841,25 @@ async fn concurrent_first_access_returns_one_live_timeline() {
 
     let owned_room_id = room_id.to_owned();
     let (first, second) = tokio::join!(
-        session.timeline(&owned_room_id),
-        session.timeline(&owned_room_id)
+        session.live_timeline(&owned_room_id, false),
+        session.live_timeline(&owned_room_id, false)
     );
     assert!(Arc::ptr_eq(&first.unwrap(), &second.unwrap()));
+}
+
+#[tokio::test]
+async fn one_off_timeline_reads_leave_the_cache_alone() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!once:example.org");
+    server.sync_joined_room(&client, room_id).await;
+    server.mock_room_state_encryption().plain().mount().await;
+
+    let (core, _events) = crate::test_support::signed_in_core(&server, client).await;
+    let session = core.signed_in().unwrap();
+
+    session.timeline(&room_id.to_owned()).await.unwrap();
+    assert!(session.state().timelines.lock().get(room_id).is_none());
 }
 
 #[tokio::test]
@@ -2042,6 +2057,7 @@ async fn send_media_reply(
                     info: None,
                     outgoing,
                     spoiler: false,
+                    alt: None,
                 },
                 attachment_bytes(&[1, 2, 3]),
             ))
@@ -2053,6 +2069,7 @@ async fn send_media_reply(
                 mime: "image/png".to_owned(),
                 info: None,
                 spoiler: false,
+                alt: None,
             };
             session
                 .send_gallery(
@@ -2264,7 +2281,7 @@ async fn media_config_is_cached_per_account_and_supports_legacy_servers() {
                 .run(crate::api::messages::MediaConfigParams {})
                 .await
                 .unwrap();
-            assert_eq!(response.upload_size, upload_size);
+            assert_eq!(response.upload_size, Some(upload_size));
         }
     }
 }
@@ -2344,12 +2361,14 @@ async fn a_gallery_mixing_a_picture_and_a_pdf_sends_each_as_its_own_itemtype() {
                         mime: "image/png".to_owned(),
                         info: None,
                         spoiler: true,
+                        alt: Some("A windy beach".to_owned()),
                     },
                     crate::protocol::GalleryAttachmentView {
                         filename: "report.pdf".to_owned(),
                         mime: "application/pdf".to_owned(),
                         info: None,
                         spoiler: false,
+                        alt: None,
                     },
                 ],
                 caption: None,
@@ -2399,6 +2418,12 @@ async fn a_gallery_mixing_a_picture_and_a_pdf_sends_each_as_its_own_itemtype() {
         sent["itemtypes"][1]
             .get(crate::view::SPOILER_PROPERTY)
             .is_none()
+    );
+    assert_eq!(
+        sent["org.matrix.msc4581.media_annotations"],
+        json!({"mxc://example.org/uploaded": {
+            "org.matrix.msc4581.alt": {"m.text": [{"body": "A windy beach"}]}
+        }})
     );
     assert_eq!(sent["itemtypes"][1]["itemtype"], "m.file");
     assert_eq!(sent["itemtypes"][1]["body"], "report.pdf");
@@ -3404,6 +3429,63 @@ async fn a_gallery_reaches_the_view_as_one_item_per_attachment() {
 }
 
 #[tokio::test]
+async fn an_edited_gallery_shows_the_spoiler_the_edit_added() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!gallery-edit:example.org");
+    let item = json!({
+        "itemtype": "m.image",
+        "body": "beach.jpg",
+        "url": "mxc://example.org/beach",
+        "info": { "mimetype": "image/jpeg" }
+    });
+    let mut hidden = item.clone();
+    hidden["page.codeberg.everypizza.msc4193.spoiler"] = true.into();
+    hidden["page.codeberg.everypizza.msc4193.spoiler.reason"] = "sunburn".into();
+    let gallery = |item: &serde_json::Value| json!({ "msgtype": "dm.filament.gallery", "body": "", "itemtypes": [item] });
+    let mut edit = gallery(&item);
+    edit["m.new_content"] = gallery(&hidden);
+    edit["m.relates_to"] = json!({ "rel_type": "m.replace", "event_id": "$gallery" });
+    let event = |id: &str, content: serde_json::Value| {
+        serde_json::from_value::<ruma::serde::Raw<ruma::events::AnySyncTimelineEvent>>(json!({
+            "type": "m.room.message",
+            "event_id": id,
+            "sender": User::Alice,
+            "origin_server_ts": 1,
+            "content": content,
+        }))
+        .unwrap()
+    };
+
+    server.mock_room_state_encryption().plain().mount().await;
+    let room = server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(event("$gallery", gallery(&item)))
+                .add_timeline_event(event("$edit", edit)),
+        )
+        .await;
+
+    let items = contents(
+        &timeline_views(&client, &room, false)
+            .await
+            .expect("a timeline for a joined room"),
+    )
+    .into_iter()
+    .find_map(|content| match content {
+        crate::protocol::TimelineItemContentView::Gallery { items, .. } => Some(items),
+        _ => None,
+    })
+    .expect("a gallery on the timeline");
+
+    assert_eq!(
+        serde_json::to_value(&items).unwrap()[0]["spoiler"],
+        "sunburn"
+    );
+}
+
+#[tokio::test]
 async fn a_gallery_item_carries_what_a_single_attachment_does() {
     let server = MatrixMockServer::new().await;
     let client = server.client_builder().build().await;
@@ -3700,6 +3782,77 @@ async fn a_renamed_room_carries_both_names_and_a_new_topic_carries_its_text() {
             Some(crate::protocol::StateChangeView::RoomName { name, previous: None }),
             Some(crate::protocol::StateChangeView::RoomTopic { topic }),
         ] if name.as_deref() == Some("second") && topic.as_deref() == Some("what we do")
+    ));
+}
+
+#[tokio::test]
+async fn access_changes_show_only_when_the_value_changes() {
+    use matrix_sdk::ruma::events::room::guest_access::{GuestAccess, RoomGuestAccessEventContent};
+    use matrix_sdk::ruma::events::room::history_visibility::{
+        HistoryVisibility, RoomHistoryVisibilityEventContent,
+    };
+    use matrix_sdk::ruma::events::room::join_rules::{JoinRule, RoomJoinRulesEventContent};
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!access:example.org");
+    let factory = EventFactory::new().room(room_id).sender(User::Alice);
+
+    server.mock_room_state_encryption().plain().mount().await;
+    let room = server
+        .sync_room(
+            &client,
+            JoinedRoomBuilder::new(room_id)
+                .add_timeline_event(
+                    factory
+                        .event(RoomGuestAccessEventContent::new(GuestAccess::CanJoin))
+                        .state_key("")
+                        .event_id(event_id!("$initial")),
+                )
+                .add_timeline_event(
+                    factory
+                        .event(RoomGuestAccessEventContent::new(GuestAccess::Forbidden))
+                        .prev_content(RoomGuestAccessEventContent::new(GuestAccess::CanJoin))
+                        .state_key("")
+                        .event_id(event_id!("$guests")),
+                )
+                .add_timeline_event(
+                    factory
+                        .event(RoomJoinRulesEventContent::new(JoinRule::Knock))
+                        .prev_content(RoomJoinRulesEventContent::new(JoinRule::Invite))
+                        .state_key("")
+                        .event_id(event_id!("$join")),
+                )
+                .add_timeline_event(
+                    factory
+                        .event(RoomHistoryVisibilityEventContent::new(
+                            HistoryVisibility::Joined,
+                        ))
+                        .prev_content(RoomHistoryVisibilityEventContent::new(
+                            HistoryVisibility::Joined,
+                        ))
+                        .state_key("")
+                        .event_id(event_id!("$history")),
+                ),
+        )
+        .await;
+
+    let changes = state_changes(
+        &timeline_views(&client, &room, false)
+            .await
+            .expect("a timeline for a joined room"),
+    );
+
+    assert!(matches!(
+        changes.as_slice(),
+        [
+            None,
+            Some(crate::protocol::StateChangeView::GuestAccess { allowed: false }),
+            Some(crate::protocol::StateChangeView::JoinRule {
+                rule: crate::protocol::RoomJoinRuleView::Knock
+            }),
+            None,
+        ]
     ));
 }
 
@@ -5448,6 +5601,7 @@ async fn a_new_calendar_room_is_set_up_by_its_creator() {
         room_version: None,
         join_rule: None,
         federate: true,
+        is_direct: false,
         predecessor: None,
     })
     .await
@@ -5490,6 +5644,7 @@ async fn an_encrypted_private_space_includes_encryption_in_its_creation_request(
         room_version: None,
         join_rule: None,
         federate: true,
+        is_direct: false,
         predecessor: None,
     })
     .await
@@ -5567,7 +5722,7 @@ async fn a_synced_calendar_entry_tells_the_page_to_reload() {
     let (core, mut events) = Core::new("test", Box::new(MemorySessionStore::default()));
     crate::test_support::sign_in(&core, &server, client.clone()).await;
     let session = core.signed_in().unwrap();
-    session.watch_calendars(1);
+    session.watch_calendars();
 
     let room_id = room_id!("!calendar:example.org");
     let state = |event: serde_json::Value| ruma::serde::Raw::new(&event).unwrap().cast_unchecked();
@@ -5828,33 +5983,19 @@ async fn message_types_send_the_selected_profile() {
             "create_poll",
             json!({"question": "Lunch?", "answers": ["Soup", "Pasta"], "undisclosed": false, "max_selections": 1}),
         ),
-        ("vote_poll", json!({"event_id": "$poll", "answers": ["0"]})),
-        ("end_poll", json!({"event_id": "$poll"})),
         (
             "send_location",
             json!({"body": "here", "geo_uri": "geo:48,2"}),
         ),
-        ("send_gesture", json!({"gesture": "hug", "target": null})),
         (
             "send_raw_event",
             json!({"event_type": "m.room.message", "content": {"msgtype": "m.text", "body": "hello"}}),
         ),
-        ("react", json!({"event_id": "$target", "key": "👍"})),
     ] {
         let server = MatrixMockServer::new().await;
         let client = server.client_builder().build().await;
         let room_id = room_id!("!profile:example.org");
-        let factory = EventFactory::new()
-            .room(room_id)
-            .sender(user_id!("@ana:example.org"));
-        server
-            .sync_room(
-                &client,
-                JoinedRoomBuilder::new(room_id).add_timeline_event(
-                    factory.text_msg("original").event_id(event_id!("$target")),
-                ),
-            )
-            .await;
+        server.sync_joined_room(&client, room_id).await;
         server.mock_room_state_encryption().plain().mount().await;
         Mock::given(method("PUT"))
             .and(path_regex(r"^/_matrix/client/v3/rooms/.*/send/"))
@@ -6394,4 +6535,28 @@ async fn a_reply_to_a_missing_event_is_fetched_once() {
         .filter(|request| request.url.path().ends_with("gone"))
         .count();
     assert_eq!(fetches, 1);
+}
+
+#[tokio::test]
+async fn forwarded_pagination_changes_replace_the_status_snapshot() {
+    let latest = Arc::new(parking_lot::Mutex::new(
+        matrix_sdk::event_cache::PaginationStatus::Paginating,
+    ));
+    let emitted = parking_lot::Mutex::new(Vec::new());
+    crate::subscriptions::forward_pagination(
+        crate::protocol::SubscriptionId(1),
+        futures_util::stream::iter([matrix_sdk::event_cache::PaginationStatus::Idle {
+            hit_timeline_start: false,
+        }]),
+        Arc::clone(&latest),
+        |event| emitted.lock().push(event),
+    )
+    .await;
+    assert_eq!(
+        *latest.lock(),
+        matrix_sdk::event_cache::PaginationStatus::Idle {
+            hit_timeline_start: false
+        }
+    );
+    assert_eq!(emitted.lock().len(), 1);
 }

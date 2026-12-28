@@ -176,7 +176,7 @@ fn gallery_content(
             .itemtypes
             .iter()
             .enumerate()
-            .filter_map(|(index, item)| gallery_item(item, raw.gallery_spoiler_reason(index)))
+            .filter_map(|(index, item)| gallery_item(item, raw.gallery_spoiler_reason(index), raw))
             .collect(),
     }
 }
@@ -197,6 +197,7 @@ fn message_type_content(
                 filename: image.filename().to_owned(),
                 caption,
                 html: caption_html,
+                edited,
                 source: media_source(&image.source),
                 external_url: raw.external_url(),
                 mime: image.info.as_ref().and_then(|info| info.mimetype.clone()),
@@ -206,6 +207,7 @@ fn message_type_content(
                 blurhash: image.info.as_ref().and_then(|info| info.blurhash.clone()),
                 thumbnail: image.info.as_deref().and_then(image_thumbnail),
                 spoiler: raw.spoiler_reason(),
+                alt: raw.alt_text(&image.source),
                 animated: image.info.as_ref().and_then(|info| info.is_animated),
             }
         }
@@ -216,6 +218,7 @@ fn message_type_content(
                 filename: video.filename().to_owned(),
                 caption,
                 html: caption_html,
+                edited,
                 source: media_source(&video.source),
                 external_url: raw.external_url(),
                 mime: video.info.as_ref().and_then(|info| info.mimetype.clone()),
@@ -234,6 +237,7 @@ fn message_type_content(
                 filename: audio.filename().to_owned(),
                 caption,
                 html: caption_html,
+                edited,
                 source: media_source(&audio.source),
                 external_url: raw.external_url(),
                 mime: audio.info.as_ref().and_then(|info| info.mimetype.clone()),
@@ -250,6 +254,7 @@ fn message_type_content(
                 filename: file.filename().to_owned(),
                 caption,
                 html: caption_html,
+                edited,
                 source: media_source(&file.source),
                 external_url: raw.external_url(),
                 mime: file.info.as_ref().and_then(|info| info.mimetype.clone()),
@@ -275,32 +280,27 @@ fn message_type_content(
 
 fn forwarded_message_type(raw: &RawFields) -> Option<(MessageType, RawFields)> {
     let event_content = raw.original_content.as_ref().or(raw.content.as_ref())?;
-    let original = event_content
-        .get(super::forward::FORWARDED)?
-        .get("content")?;
-    let message = serde_json::from_value::<RoomMessageEventContent>(original.clone()).ok()?;
-    let msgtype = message.msgtype;
-    let mut original = original.as_object()?.clone();
-    for key in ["m.relates_to", "m.mentions", "m.new_content"] {
-        original.remove(key);
-    }
-    let raw = RawFields {
-        content: Some(serde_json::Value::Object(original)),
-        ..RawFields::default()
-    };
-    Some((msgtype, raw))
+    forwarded_parts(
+        event_content
+            .get(super::forward::FORWARDED)?
+            .get("content")?,
+    )
 }
 
 fn forwarded_fallback_message_type(raw: &RawFields) -> Option<(MessageType, RawFields)> {
     let original = raw.original_content.as_ref()?;
     super::forward::forward_meta(original)?;
-    let message = serde_json::from_value::<RoomMessageEventContent>(original.clone()).ok()?;
-    let mut original = original.as_object()?.clone();
+    forwarded_parts(original)
+}
+
+fn forwarded_parts(content: &serde_json::Value) -> Option<(MessageType, RawFields)> {
+    let message = serde_json::from_value::<RoomMessageEventContent>(content.clone()).ok()?;
+    let mut content = content.as_object()?.clone();
     for key in ["m.relates_to", "m.mentions", "m.new_content"] {
-        original.remove(key);
+        content.remove(key);
     }
     let raw = RawFields {
-        content: Some(serde_json::Value::Object(original)),
+        content: Some(serde_json::Value::Object(content)),
         ..RawFields::default()
     };
     Some((message.msgtype, raw))
@@ -539,11 +539,17 @@ pub(super) fn content(
 
 pub(super) fn formatted_body(msgtype: &MessageType) -> Option<String> {
     match msgtype {
-        MessageType::Text(content) => content.formatted.as_ref().map(|f| f.body.clone()),
-        MessageType::Notice(content) => content.formatted.as_ref().map(|f| f.body.clone()),
-        MessageType::Emote(content) => content.formatted.as_ref().map(|f| f.body.clone()),
+        MessageType::Text(content) => content.formatted.as_ref(),
+        MessageType::Notice(content) => content.formatted.as_ref(),
+        MessageType::Emote(content) => content.formatted.as_ref(),
+        MessageType::Image(content) => content.formatted.as_ref(),
+        MessageType::Video(content) => content.formatted.as_ref(),
+        MessageType::Audio(content) => content.formatted.as_ref(),
+        MessageType::File(content) => content.formatted.as_ref(),
+        MessageType::Gallery(content) => content.formatted.as_ref(),
         _ => None,
     }
+    .map(|formatted| formatted.body.clone())
 }
 
 pub(super) fn raw_formatted_body(content: Option<&serde_json::Value>) -> Option<&str> {

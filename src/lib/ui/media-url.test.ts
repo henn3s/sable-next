@@ -11,6 +11,7 @@ import {
   holdMediaUrl,
   loadMediaUrl,
   mediaAspectRatio,
+  recoverMediaUrl,
   retryMediaUrl,
 } from './media-url.js';
 
@@ -233,6 +234,30 @@ test('enforces the byte budget when the last media consumer releases its hold', 
   await Promise.resolve();
   expect(revoke).toHaveBeenCalledWith(url);
   expect(cachedMediaUrl(core, source, 0, 0)).toBeUndefined();
+});
+
+test('media on screen does not shrink what is kept for scrolling back', async () => {
+  let nextUrl = 0;
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:retained-${String(nextUrl++)}`);
+  const core = {
+    session: session('account-retained', '@a:example.org', 'device-a'),
+    subscribeEvents: () => () => {},
+    media: {
+      fetchMedia: vi.fn((source: string) =>
+        Promise.resolve(new Uint8Array(source.endsWith('large') ? 40 * 1024 * 1024 : 1024))
+      ),
+    },
+  };
+  const small = 'mxc://example.org/small';
+  const releaseLarge = holdMediaUrl(core, 'mxc://example.org/large', 0, 0);
+  await loadMediaUrl(core, 'mxc://example.org/large', 0, 0);
+  const release = holdMediaUrl(core, small, 800, 600);
+  await loadMediaUrl(core, small, 800, 600);
+  release();
+  await Promise.resolve();
+
+  expect(cachedMediaUrl(core, small, 800, 600)).toBeDefined();
+  releaseLarge();
 });
 
 test('a hold released and taken back in one update keeps its url past the cap', async () => {
@@ -629,4 +654,26 @@ test('a heic the engine decodes is shown untouched', async () => {
 
   expect(shown).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/heic' }));
   expect(heicTo).not.toHaveBeenCalled();
+});
+
+test('a broken served image is reloaded from a new address', async () => {
+  const mediaUrl = vi.fn(() =>
+    Promise.resolve({ url: 'sable-media://media/handle', mime: 'image/png', animated: null })
+  );
+  const forgetMedia = vi.fn(() => Promise.resolve());
+  const core = {
+    session: session('account-served', '@a:example.org', 'device-a'),
+    subscribeEvents: () => () => {},
+    media: { fetchMedia: vi.fn(), mediaUrl, forgetMedia },
+  };
+  const source = 'mxc://example.org/served-broken';
+
+  const first = await loadMediaUrl(core, source, 0, 0, 'image/png');
+  const second = await recoverMediaUrl(core, source, 0, 0, first, 'image/png');
+  const third = await recoverMediaUrl(core, source, 0, 0, second ?? '', 'image/png');
+
+  expect(new Set([first, second, third]).size).toBe(3);
+  expect(first.startsWith('sable-media://media/handle?')).toBe(true);
+  expect(forgetMedia).toHaveBeenCalledOnce();
+  expect(recoverMediaUrl(core, source, 0, 0, third ?? '', 'image/png')).toBeNull();
 });

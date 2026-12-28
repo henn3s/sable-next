@@ -69,7 +69,7 @@
 
   <ul class="answers">
     {#each poll.answers as answer (answer.id)}
-      {@const percent = share(answer.votes)}
+      {const percent = $derived(share(answer.votes))}
       <li class="answer-row">
         <button
           type="button"
@@ -117,14 +117,14 @@
       {i18n.t('timeline.pollTotalVotes', { count: total })}
     {/if}
     {#if multiple}
-      <span class="hint"
-        >{i18n.t('timeline.pollMaxSelections', { count: poll.max_selections })}</span
-      >
+      <span class="hint">
+        {i18n.t('timeline.pollMaxSelections', { count: poll.max_selections })}
+      </span>
     {/if}
   </p>
 
   {#if !ended && canEnd && eventId && onEnd}
-    {@const pollEventId = eventId}
+    {const pollEventId = $derived(eventId)}
     <button
       type="button"
       class="end"

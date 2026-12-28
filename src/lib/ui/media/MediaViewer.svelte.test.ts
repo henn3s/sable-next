@@ -37,6 +37,7 @@ const imageItem: MediaItem = {
   blurhash: null,
   thumbnail: null,
   spoiler: null,
+  alt: null,
   animated: null,
   eventId: '$image',
   sender: 'Alice',
@@ -98,6 +99,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   viewer.close = originalViewerClose;
   viewer.close();
+  vi.useRealTimers();
 });
 
 const user = userEvent.setup();
@@ -216,12 +218,23 @@ test('renders a video attachment with a player and no zoom controls', async () =
   expect(screen.getByRole('button', { name: 'viewer.downloadVideo' })).toBeInTheDocument();
 });
 
+test('the viewer shows the description of an image to everyone', async () => {
+  core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
+  const image = await openImage([
+    { ...imageItem, caption: 'Monday', alt: 'A cat asleep on a keyboard' },
+  ]);
+
+  expect(image).toHaveAccessibleName('A cat asleep on a keyboard');
+  expect(screen.getByText('A cat asleep on a keyboard')).toBeInTheDocument();
+});
+
 test('a spoiler opened in the viewer loads blurred without exposing its caption', async () => {
   core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer()));
   viewer.items = [
     {
       ...imageItem,
       caption: 'Secret ending',
+      alt: 'The hero wins',
       source: 'mxc://example.org/spoiler',
       spoiler: 'Ending',
     },
@@ -236,6 +249,7 @@ test('a spoiler opened in the viewer loads blurred without exposing its caption'
   expect(screen.queryByRole('img')).not.toBeInTheDocument();
   expect(screen.queryByText(/photo\.png/)).not.toBeInTheDocument();
   expect(screen.queryByText('Secret ending')).not.toBeInTheDocument();
+  expect(screen.queryByText('The hero wins')).not.toBeInTheDocument();
 
   const reveal = screen.getByRole('button', { name: 'timeline.revealImage:photo.png' });
   expect(reveal).toHaveAccessibleDescription('Ending');
@@ -631,13 +645,14 @@ test('a double tap zooms without hiding the bars', async () => {
   const clock = vi.spyOn(Date, 'now');
   clock.mockReturnValue(1_000);
   const img = await openImage();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const tap = () =>
     user.pointer({ keys: '[TouchA]', target: stage(), coords: { clientX: 400, clientY: 300 } });
 
   await tap();
   clock.mockReturnValue(1_100);
   await tap();
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  await vi.advanceTimersByTimeAsync(400);
 
   expect(img.style.transform).toContain('scale(2)');
   expect(document.querySelector('.toolbar')).not.toHaveClass('chrome-hidden');

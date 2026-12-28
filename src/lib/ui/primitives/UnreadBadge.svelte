@@ -33,6 +33,7 @@
 {#if badge}
   <span
     {...rest}
+    data-sable="unread-badge"
     in:pop={{ start: 0.6, duration: motionMs(MOTION_MS.quick) }}
     class={[
       'unread-badge',
@@ -40,9 +41,11 @@
       badge?.highlight && 'unread-badge-highlight',
       className,
     ]}
-    >{#if label}<span aria-hidden="true">{text}</span><span class="screen-reader-only">{label}</span
-      >{:else}{text}{/if}</span
   >
+    {#if label}<span aria-hidden="true">{text}</span><span class="screen-reader-only">
+        {label}
+      </span>{:else}{text}{/if}
+  </span>
 {/if}
 
 <style>

@@ -11,6 +11,7 @@ use serde_with::{DefaultOnError, serde_as};
 
 use crate::ResultExt;
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::protocol::{
     CoreEvent, PowerLevelAction, PowerLevelLocation, PowerLevelTagView, PowerLevelTagsView,
     RoomPowerLevelsView, RpcCode, RpcError,
@@ -217,13 +218,6 @@ pub(crate) fn parse_tags(content: Option<&Value>) -> PowerLevelTagsView {
         .unwrap_or_default()
 }
 
-fn object(value: Option<Value>) -> Map<String, Value> {
-    match value {
-        Some(Value::Object(map)) => map,
-        _ => Map::new(),
-    }
-}
-
 #[derive(Deserialize, Serialize)]
 struct IconKey {
     key: String,
@@ -289,19 +283,29 @@ pub(crate) struct ChildSync {
 }
 
 impl SignedIn {
-    pub(crate) fn watch_power_levels(&self, generation: u64) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+    pub(crate) fn watch_power_levels(&self) {
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
                 async move {
-                    if raw.get_field::<String>("type").ok().flatten().as_deref()
-                        == Some(POWER_LEVELS_EVENT)
+                    let kind = raw.get_field::<String>("type").ok().flatten();
+                    if kind.as_deref() == Some(POWER_LEVELS_EVENT) {
+                        core.signal_members(crate::member_view::MemberSignal::PowerLevels {
+                            room_id: room.room_id().to_owned(),
+                        });
+                        core.emit_if_current(CoreEvent::PowerLevelsChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
+                    } else if kind.as_deref() == Some(crate::pin_view::PINNED_EVENTS) {
+                        core.signal_pins(crate::pin_view::PinSignal::Pinned {
+                            room_id: room.room_id().to_owned(),
+                        });
+                    } else if kind.as_deref()
+                        == Some(crate::bridge_badges_view::BRIDGE_BADGES_EVENT)
                     {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::PowerLevelsChanged {
+                        core.signal_bridge_badges(
+                            crate::bridge_badges_view::BridgeBadgesSignal::Changed {
                                 room_id: room.room_id().to_owned(),
                             },
                         );
@@ -309,7 +313,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
     async fn power_levels_view(
@@ -573,7 +576,7 @@ mod tests {
             .await;
         let (core, mut events) = signed_in_core(&server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_power_levels(1);
+        session.watch_power_levels();
         let own = client.user_id().unwrap().to_string();
 
         let event = json!({

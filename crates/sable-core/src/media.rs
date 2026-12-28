@@ -25,24 +25,26 @@ use crate::ResultExt;
 use crate::SignedIn;
 use crate::media_health::Admission;
 use crate::messages::outgoing_mentions;
-use crate::outgoing::thread_reply;
+use crate::outgoing::{cached_reply, with_relation};
 use crate::personas::profile_extra_content;
 use crate::protocol::{
     AttachmentInfoView, AudioMetadataView, CoreEvent, PerMessageProfileView, RpcCode, RpcError,
     SendAttachmentRequest, SendGalleryRequest,
 };
-use crate::view::SPOILER_PROPERTY;
+use crate::view::{SPOILER_PROPERTY, alt_annotation};
 use sable_model::animation::{gif_flags, image_is_animated, plays_as_gif};
 
 use crate::{Core, MatrixClient};
 
 const MAX_INITIAL_DOWNLOAD_CAPACITY: usize = 100 * 1024 * 1024;
 const MAX_CACHED_PREVIEW_ORIGINAL_BYTES: usize = 1024 * 1024;
+const MAX_REACTION_SOUND_BYTES: usize = 1_000_000;
 pub(crate) const MAX_MEDIA_DOWNLOADS: usize = 12;
 const MEDIA_DOWNLOAD_TIMEOUT: Duration = Duration::from_hours(1);
 /// A remote homeserver may need this long to fetch the file from its origin first.
 const MEDIA_FIRST_BYTE_TIMEOUT: Duration = Duration::from_secs(60);
 const MEDIA_STALL_TIMEOUT: Duration = Duration::from_secs(30);
+const UPLOAD_SIZE_WAIT: Duration = Duration::from_secs(3);
 const MEDIA_THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(30);
 const MEDIA_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(500), Duration::from_millis(1500)];
 const UNSIZED_PROGRESS_STEP: u64 = 256 * 1024;
@@ -169,13 +171,27 @@ impl Core {
     }
 }
 
+fn too_large(len: usize, limit: Option<u64>) -> bool {
+    limit.is_some_and(|limit| u64::try_from(len).unwrap_or(u64::MAX) > limit)
+}
+
 impl SignedIn {
-    pub(crate) async fn max_upload_size(&self) -> Result<u64, RpcError> {
-        self.client()
-            .load_or_fetch_max_upload_size()
-            .await
-            .map(u64::from)
-            .or_failed(self.core(), "media_config")
+    pub(crate) async fn max_upload_size(&self) -> Result<Option<u64>, RpcError> {
+        matrix_sdk::timeout::timeout(
+            self.client().load_or_fetch_max_upload_size(),
+            UPLOAD_SIZE_WAIT,
+        )
+        .await
+        .map_or_else(
+            |_| {
+                tracing::warn!("upload size limit unknown, leaving it to the server");
+                Ok(None)
+            },
+            |size| {
+                size.map(|size| Some(u64::from(size)))
+                    .or_failed(self.core(), "media_config")
+            },
+        )
     }
 
     #[cfg(not(target_family = "wasm"))]
@@ -194,8 +210,20 @@ impl SignedIn {
         if let Some(bytes) = self.tunnel_media(&source, usize::MAX).await {
             return bytes;
         }
-        self.fetch_matrix_media(source, width, height, background)
+        self.fetch_matrix_media(source, width, height, background, usize::MAX)
             .await
+    }
+
+    pub(crate) async fn call_reaction_sound(&self, source: String) -> Result<String, RpcError> {
+        use base64::Engine as _;
+
+        let bytes = self
+            .fetch_matrix_media(source, 0, 0, false, MAX_REACTION_SOUND_BYTES)
+            .await?;
+        if bytes.len() > MAX_REACTION_SOUND_BYTES {
+            return Err(RpcCode::InvalidMedia.into());
+        }
+        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
     }
 
     async fn fetch_matrix_media(
@@ -204,10 +232,10 @@ impl SignedIn {
         width: u32,
         height: u32,
         background: bool,
+        max_bytes: usize,
     ) -> Result<Vec<u8>, RpcError> {
         let key = source;
-        let source: MediaSource = serde_json::from_str(&key)
-            .unwrap_or_else(|_| MediaSource::Plain(OwnedMxcUri::from(key.clone())));
+        let source = parse_source(&key);
         if let MediaSource::Plain(uri) = &source
             && uri.parts().is_err()
         {
@@ -241,7 +269,7 @@ impl SignedIn {
             };
             Some(permit)
         };
-        let media = media_label(&source);
+        let media = source_uri(&source).clone();
         let origin = media_origin(&source).filter(|(server, _)| {
             client
                 .user_id()
@@ -273,7 +301,7 @@ impl SignedIn {
 
         let result = self
             .core()
-            .media_bytes(client, &key, source, width, height, &media)
+            .media_bytes(client, &key, source, width, height, max_bytes)
             .await;
         if let Err(error) = &result {
             tracing::warn!(
@@ -305,19 +333,15 @@ impl SignedIn {
     }
 
     pub(crate) async fn forget_media(&self, source: String) -> Result<(), RpcError> {
-        let source: MediaSource = serde_json::from_str(&source)
-            .unwrap_or_else(|_| MediaSource::Plain(OwnedMxcUri::from(source)));
-        let uri = match source {
-            MediaSource::Plain(uri) => uri,
-            MediaSource::Encrypted(file) => file.url,
-        };
+        let source = parse_source(&source);
+        let uri = source_uri(&source);
         if uri.parts().is_err() {
             return Err(RpcCode::InvalidMedia.into());
         }
         let client = self.client();
         client
             .media()
-            .remove_media_content_for_uri(&uri)
+            .remove_media_content_for_uri(uri)
             .await
             .or_failed(self.core(), "forget_media")
     }
@@ -344,21 +368,27 @@ impl SignedIn {
         request: SendAttachmentRequest,
         payload: Vec<u8>,
     ) -> Result<(), RpcError> {
+        let _order = self.send_order(&request.room_id).await;
         let mut body = payload.as_slice();
         let (bytes, thumbnail) = attachment_data(&mut body)?;
         if !body.is_empty() {
             return Err(RpcCode::InvalidMedia.into());
         }
         drop(payload);
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > self.max_upload_size().await? {
+        if too_large(bytes.len(), self.max_upload_size().await?) {
             return Err(RpcCode::InvalidMedia.into());
         }
         let mime: Mime = request.mime.parse().map_err(|_| RpcCode::InvalidMedia)?;
-        let reply = thread_reply(
-            request.outgoing.in_reply_to.clone(),
-            request.outgoing.thread_root.clone(),
-            request.outgoing.silent_reply,
-        );
+        let room = self.room(&request.room_id)?;
+        let reply = self
+            .outgoing_reply(
+                &request.room_id,
+                request.outgoing.in_reply_to.clone(),
+                request.outgoing.thread_root.as_ref(),
+                request.outgoing.silent_reply,
+            )
+            .await?;
+        let (reply, relation) = cached_reply(&room, reply).await;
 
         let (caption, formatted_caption, persona) = match request.outgoing.persona {
             Some(persona) => match request.caption {
@@ -398,16 +428,19 @@ impl SignedIn {
             reply,
             info: Some(attachment_info(&mime, &info, &bytes)),
             thumbnail,
-            extra_content: attachment_extra_content(
-                persona.as_ref(),
-                request.spoiler,
-                audio_metadata.as_ref(),
-                gif,
+            extra_content: with_relation(
+                attachment_extra_content(
+                    persona.as_ref(),
+                    request.spoiler,
+                    audio_metadata.as_ref(),
+                    gif,
+                    request.alt.as_deref(),
+                ),
+                relation,
             ),
             ..AttachmentConfig::default()
         };
 
-        let room = self.room(&request.room_id)?;
         Box::pin(
             room.send_queue()
                 .send_attachment(request.filename, mime, bytes, config),
@@ -423,6 +456,7 @@ impl SignedIn {
         request: SendGalleryRequest,
         bytes: Vec<u8>,
     ) -> Result<(), RpcError> {
+        let _order = self.send_order(&request.room_id).await;
         if request.attachments.len() < 2 {
             return Err(RpcCode::InvalidMedia.into());
         }
@@ -433,7 +467,7 @@ impl SignedIn {
             .into_iter()
             .map(|item| {
                 let (bytes, thumbnail) = attachment_data(&mut body)?;
-                if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_upload_size {
+                if too_large(bytes.len(), max_upload_size) {
                     return Err(RpcCode::InvalidMedia.into());
                 }
                 Ok((item, bytes, thumbnail))
@@ -443,13 +477,19 @@ impl SignedIn {
             return Err(RpcCode::InvalidMedia.into());
         }
         drop(bytes);
-        let extra = request
-            .outgoing
-            .persona
-            .as_ref()
-            .map(|profile| attachment_profile(&crate::personas::without_fallback(profile)));
+        let extra = crate::personas::persona_extra(request.outgoing.persona.as_ref());
+        let room = self.room(&request.room_id)?;
+        let reply = self
+            .outgoing_reply(
+                &request.room_id,
+                request.outgoing.in_reply_to,
+                request.outgoing.thread_root.as_ref(),
+                request.outgoing.silent_reply,
+            )
+            .await?;
+        let (reply, relation) = cached_reply(&room, reply).await;
         let mut gallery = GalleryConfig::new()
-            .extra_content(extra)
+            .extra_content(with_relation(extra, relation))
             .caption(attachment_caption(
                 request.caption,
                 request.formatted_caption,
@@ -458,11 +498,7 @@ impl SignedIn {
                 request.outgoing.mentions,
                 request.outgoing.mentions_room,
             )))
-            .reply(thread_reply(
-                request.outgoing.in_reply_to,
-                request.outgoing.thread_root,
-                request.outgoing.silent_reply,
-            ));
+            .reply(reply);
         for (item, bytes, thumbnail) in attachments {
             let mime: Mime = item.mime.parse().map_err(|_| RpcCode::InvalidMedia)?;
             let view = item.info.unwrap_or_default();
@@ -478,12 +514,17 @@ impl SignedIn {
                 attachment_info: info,
                 caption: None,
                 thumbnail,
-                extra_content: attachment_extra_content(None, item.spoiler, None, gif),
+                extra_content: attachment_extra_content(
+                    None,
+                    item.spoiler,
+                    None,
+                    gif,
+                    item.alt.as_deref(),
+                ),
             });
         }
 
-        self.room(&request.room_id)?
-            .send_queue()
+        room.send_queue()
             .send_gallery(gallery)
             .await
             .or_failed(self.core(), "send_gallery")?;
@@ -545,12 +586,6 @@ async fn download_persona_avatar(url: &str) -> Result<(String, Vec<u8>), RpcErro
     Ok((mime, bytes))
 }
 
-fn attachment_profile(
-    profile: &PerMessageProfileView,
-) -> serde_json::Map<String, serde_json::Value> {
-    profile_extra_content(profile)
-}
-
 #[derive(serde::Serialize)]
 struct AudioInfoOut {
     #[serde(rename = "org.matrix.msc4549.audio_metadata")]
@@ -591,8 +626,9 @@ fn attachment_extra_content(
     spoiler: bool,
     audio: Option<&AudioMetadataView>,
     gif: bool,
+    alt: Option<&str>,
 ) -> Option<serde_json::Map<String, serde_json::Value>> {
-    let mut extra = persona.map(attachment_profile).unwrap_or_default();
+    let mut extra = persona.map(profile_extra_content).unwrap_or_default();
     if let Some(audio) = audio {
         extra.extend(audio_metadata_content(audio));
     }
@@ -602,6 +638,7 @@ fn attachment_extra_content(
     if spoiler {
         extra.insert(SPOILER_PROPERTY.to_owned(), serde_json::Value::Bool(true));
     }
+    extra.extend(alt.map(|alt| alt_annotation("", alt)));
     (!extra.is_empty()).then_some(extra)
 }
 
@@ -769,7 +806,7 @@ pub(crate) fn is_transient_http(http: &HttpError) -> bool {
     }
 }
 
-fn is_transient(error: &matrix_sdk::Error) -> bool {
+pub(crate) fn is_transient(error: &matrix_sdk::Error) -> bool {
     match error {
         matrix_sdk::Error::Http(http) => is_transient_http(http),
         matrix_sdk::Error::UnknownError(error) => error.is::<matrix_sdk::timeout::ElapsedError>(),
@@ -832,14 +869,21 @@ async fn store_media(
     Ok(())
 }
 
+fn thumbnail_format(source: &MediaSource, width: u32, height: u32) -> Option<MediaFormat> {
+    (width > 0 && height > 0 && matches!(source, MediaSource::Plain(_))).then(|| {
+        let mut settings = MediaThumbnailSettings::new(width.into(), height.into());
+        settings.animated = true;
+        MediaFormat::Thumbnail(settings)
+    })
+}
+
 async fn cached_media(
     client: &MatrixClient,
     source: &MediaSource,
     width: u32,
     height: u32,
 ) -> Option<Vec<u8>> {
-    let thumbnail = (width > 0 && height > 0 && matches!(source, MediaSource::Plain(_)))
-        .then(|| MediaFormat::Thumbnail(MediaThumbnailSettings::new(width.into(), height.into())));
+    let thumbnail = thumbnail_format(source, width, height);
     let preview = thumbnail.is_some();
     let store = client.media_store().lock().await.ok()?;
     for format in thumbnail.into_iter().chain([MediaFormat::File]) {
@@ -860,11 +904,7 @@ async fn cached_media(
 }
 
 fn media_origin(source: &MediaSource) -> Option<(OwnedServerName, String)> {
-    let uri = match source {
-        MediaSource::Plain(uri) => uri,
-        MediaSource::Encrypted(file) => &file.url,
-    };
-    let (server, media_id) = uri.parts().ok()?;
+    let (server, media_id) = source_uri(source).parts().ok()?;
     Some((server.to_owned(), media_id.to_owned()))
 }
 
@@ -933,10 +973,15 @@ fn answered_by_server(error: &matrix_sdk::Error) -> bool {
     matches!(error, matrix_sdk::Error::Http(http) if http.as_ruma_api_error().is_some())
 }
 
-fn media_label(source: &MediaSource) -> String {
+/// A plain `mxc:` URI, or the JSON of an encrypted file.
+fn parse_source(source: &str) -> MediaSource {
+    serde_json::from_str(source).unwrap_or_else(|_| MediaSource::Plain(source.into()))
+}
+
+pub(crate) const fn source_uri(source: &MediaSource) -> &OwnedMxcUri {
     match source {
-        MediaSource::Plain(uri) => uri.to_string(),
-        MediaSource::Encrypted(file) => file.url.to_string(),
+        MediaSource::Plain(uri) => uri,
+        MediaSource::Encrypted(file) => &file.url,
     }
 }
 
@@ -965,21 +1010,19 @@ impl Core {
         source: MediaSource,
         width: u32,
         height: u32,
-        media: &str,
+        max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
-        if width == 0 || height == 0 || matches!(source, MediaSource::Encrypted(_)) {
+        let media = source_uri(&source).clone();
+        let Some(format) = thumbnail_format(&source, width, height) else {
             return self
-                .original_media(client, key, source, false)
+                .original_media(client, key, source, false, max_bytes)
                 .await
                 .inspect_err(|error| tracing::warn!(%media, "media unavailable: {error}"));
-        }
+        };
 
         let request = MediaRequestParameters {
             source: source.clone(),
-            format: MediaFormat::Thumbnail(MediaThumbnailSettings::new(
-                width.into(),
-                height.into(),
-            )),
+            format,
         };
 
         let thumbnail = with_retries(|| async {
@@ -992,7 +1035,7 @@ impl Core {
             Ok(bytes) => Ok(bytes),
             Err(error) if answered_by_server(&error) || maybe_hidden_by_browser(&error) => {
                 tracing::warn!(%media, "thumbnail refused, falling back to the original: {error}");
-                self.original_media(client, key, source, true)
+                self.original_media(client, key, source, true, max_bytes)
                     .await
                     .inspect_err(|error| {
                         tracing::warn!(%media, "the original is unavailable too: {error}");
@@ -1011,6 +1054,7 @@ impl Core {
         key: &str,
         source: MediaSource,
         read_cache: bool,
+        max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
         let request = MediaRequestParameters {
             source,
@@ -1028,10 +1072,7 @@ impl Core {
             return Ok(content);
         }
 
-        let uri = match &request.source {
-            MediaSource::Plain(uri) => uri,
-            MediaSource::Encrypted(file) => &file.url,
-        };
+        let uri = source_uri(&request.source);
         let authenticated = authenticated_media::get_content::v1::Request::PATH_BUILDER
             .is_supported(&client.supported_versions().await?);
         let (Some(token), Ok((server, media_id)), true) =
@@ -1043,7 +1084,8 @@ impl Core {
             return fetch_sdk_media(client, &request).await;
         };
 
-        let downloaded = with_retries(|| self.download(client, key, &url, Some(&token))).await;
+        let downloaded =
+            with_retries(|| self.download(client, key, &url, Some(&token), max_bytes)).await;
         let content = match downloaded {
             Ok(content) => content,
             Err(error) if status_of(&error) == Some(reqwest::StatusCode::UNAUTHORIZED) => {
@@ -1054,13 +1096,13 @@ impl Core {
                     .is_some_and(|status| status != reqwest::StatusCode::TOO_MANY_REQUESTS) =>
             {
                 tracing::warn!(
-                    media = %media_label(&request.source),
+                    media = %source_uri(&request.source),
                     "authenticated download refused, trying the legacy endpoint: {error}"
                 );
                 let Some(url) = download_url(client, &LEGACY_DOWNLOAD, server, media_id) else {
                     return Err(error);
                 };
-                self.download(client, key, &url, None)
+                self.download(client, key, &url, None, max_bytes)
                     .await
                     .map_err(|_| error)?
             }
@@ -1090,6 +1132,7 @@ impl Core {
         key: &str,
         url: &url::Url,
         token: Option<&str>,
+        max_bytes: usize,
     ) -> matrix_sdk::Result<Vec<u8>> {
         let mut request = client
             .http_client()
@@ -1111,7 +1154,11 @@ impl Core {
         let mut chunks = response.bytes_stream();
         let mut reported = 0;
         while let Some(chunk) = media_timeout(MEDIA_STALL_TIMEOUT, chunks.next()).await? {
-            content.extend_from_slice(&chunk?);
+            let chunk = chunk?;
+            if chunk.len() > max_bytes - content.len() {
+                return Err(matrix_sdk::Error::UnknownError("media too large".into()));
+            }
+            content.extend_from_slice(&chunk);
             let current = u64::try_from(content.len()).unwrap_or(u64::MAX);
             let step = current
                 .saturating_mul(100)
@@ -1136,8 +1183,8 @@ mod tests {
 
     use super::{
         AttachmentConfig, AttachmentInfo, AttachmentInfoView, Mime, PerMessageProfileView,
-        SPOILER_PROPERTY, attachment_caption, attachment_extra_content, attachment_info,
-        attachment_profile, mxc_only, outgoing_mentions,
+        SPOILER_PROPERTY, attachment_caption, attachment_extra_content, attachment_info, mxc_only,
+        outgoing_mentions, profile_extra_content,
     };
 
     #[test]
@@ -1165,8 +1212,8 @@ mod tests {
             album: None,
             cover_art_blurhash: Some("LBEpAr~VM{x[004:oyM|9GM|xtIU".to_owned()),
         };
-        let extra =
-            attachment_extra_content(None, true, Some(&metadata), false).expect("extra content");
+        let extra = attachment_extra_content(None, true, Some(&metadata), false, None)
+            .expect("extra content");
 
         let inner = &extra["info"]["org.matrix.msc4549.audio_metadata"];
         assert_eq!(inner["title"], "Moonwalker");
@@ -1372,10 +1419,10 @@ mod tests {
 
     #[test]
     fn a_spoiler_rides_the_extra_content_beside_the_persona() {
-        assert!(attachment_extra_content(None, false, None, false).is_none());
+        assert!(attachment_extra_content(None, false, None, false, None).is_none());
 
         let spoiler =
-            attachment_extra_content(None, true, None, false).expect("a spoiler property");
+            attachment_extra_content(None, true, None, false, None).expect("a spoiler property");
         assert_eq!(spoiler[SPOILER_PROPERTY], true);
 
         let profile = PerMessageProfileView {
@@ -1392,14 +1439,14 @@ mod tests {
             has_animal: None,
             animal_need: None,
         };
-        let both =
-            attachment_extra_content(Some(&profile), true, None, false).expect("both properties");
+        let both = attachment_extra_content(Some(&profile), true, None, false, None)
+            .expect("both properties");
         assert_eq!(both["com.beeper.per_message_profile"]["id"], "hatchy");
         assert_eq!(both[SPOILER_PROPERTY], true);
     }
 
     #[test]
-    fn attachment_profile_adds_the_persona_without_a_body_fallback() {
+    fn an_attachment_profile_adds_the_persona_without_a_body_fallback() {
         let profile = PerMessageProfileView {
             id: Some("hatchy".to_owned()),
             display_name: Some("Hatchy".to_owned()),
@@ -1414,7 +1461,7 @@ mod tests {
             has_animal: None,
             animal_need: None,
         };
-        let profile = attachment_profile(&profile);
+        let profile = profile_extra_content(&profile);
 
         assert_eq!(profile["com.beeper.per_message_profile"]["id"], "hatchy");
         assert!(profile.get("body").is_none());

@@ -16,10 +16,12 @@
   import SpeakerHighIcon from 'phosphor-svelte/lib/SpeakerHighIcon';
   import SpeakerLowIcon from 'phosphor-svelte/lib/SpeakerLowIcon';
   import SpeakerXIcon from 'phosphor-svelte/lib/SpeakerXIcon';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
 
   import { nativeAudio, playsNatively } from '#lib/platform/native-audio.svelte.js';
+  import { formatClockDuration } from '#lib/ui/clock-duration.js';
   import IconButton from '#lib/ui/primitives/IconButton.svelte';
+  import Pill from '#lib/ui/primitives/Pill.svelte';
   import ResponsivePopover from '#lib/ui/primitives/ResponsivePopover.svelte';
   import Slider from '#lib/ui/primitives/Slider.svelte';
   import { voicePlayback } from '#lib/ui/voice-playback.svelte.js';
@@ -31,24 +33,14 @@
     attachedTop?: boolean;
   }
 
-  const formatTimestamp = (currentTime: number): string => {
-    if (!Number.isFinite(currentTime)) {
-      return '??:??';
-    }
-    currentTime = Math.floor(currentTime);
-    const mm = Math.floor(currentTime / 60)
-      .toString()
-      .padStart(2, '0');
-    const ss = (currentTime % 60).toString().padStart(2, '0');
-    return `${mm}:${ss}`;
-  };
+  const formatTimestamp = (seconds: number): string =>
+    Number.isFinite(seconds) ? formatClockDuration(Math.floor(seconds)) : '??:??';
 
   let player: HTMLAudioElement | null = $state(null);
   let webDuration: number | null = $state(null);
   let webPlaying = $state(false);
   let seekPosition = $state(0);
   let seekUserIsInteracting = $state(false);
-  let animationId: number | null;
 
   let { src, label, filename, attachedTop = false }: Props = $props();
 
@@ -58,27 +50,35 @@
   let isPlaying = $derived(native ? (nativeState?.playing ?? false) : webPlaying);
   let duration = $derived(native ? (nativeState?.duration ?? null) : webDuration);
 
-  const updateTime = () => {
-    if (!seekUserIsInteracting && native) {
-      seekPosition = nativeState && !nativeState.ended ? nativeState.currentTime : 0;
-    } else if (!seekUserIsInteracting && player) {
-      seekPosition = player?.currentTime || 0;
-    }
-    animationId = requestAnimationFrame(updateTime);
-  };
+  function readPosition(): void {
+    if (seekUserIsInteracting) return;
+    if (native) seekPosition = nativeState && !nativeState.ended ? nativeState.currentTime : 0;
+    else if (player) seekPosition = player.currentTime;
+  }
 
   $effect(() => {
-    if (player) player.volume = voicePlayback.volume;
+    readPosition();
+    if (native || !isPlaying) return;
+    let frame = requestAnimationFrame(function tick() {
+      readPosition();
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
-  onMount(() => {
-    animationId = requestAnimationFrame(updateTime);
+  $effect(() => {
+    if (!player) return;
+    player.volume = voicePlayback.volume;
+    player.playbackRate = voicePlayback.speed;
+  });
+
+  $effect(() => {
+    if (native) void nativeAudio.setRate(src, voicePlayback.speed);
   });
 
   onDestroy(() => {
     player?.pause();
     player = null;
-    if (animationId) cancelAnimationFrame(animationId);
   });
 </script>
 
@@ -117,13 +117,11 @@
       aria-label={i18n.t(isPlaying ? 'timeline.pauseAudio' : 'timeline.playAudio', { name: label })}
       onclick={() => {
         if (native) {
-          void nativeAudio.toggle(track);
+          void nativeAudio.toggle(track, voicePlayback.speed);
         } else if (!isPlaying) {
-          try {
-            player?.play();
-          } catch (err) {
-            console.warn("[sable media] audio playback couldn't start: ", err);
-          }
+          player?.play().catch((error: unknown) => {
+            console.warn("[sable media] audio playback couldn't start", error);
+          });
         } else {
           player?.pause();
         }
@@ -160,6 +158,13 @@
         }
       }}
     />
+    <Pill
+      class="audio-speed"
+      aria-label={i18n.t('timeline.voiceMessageSpeed', { speed: voicePlayback.speed })}
+      onclick={voicePlayback.cycleSpeed}
+    >
+      {voicePlayback.speed}×
+    </Pill>
     {#if volumeAdjustable && !native}
       <ResponsivePopover
         side="top"
@@ -202,6 +207,12 @@
 </div>
 
 <style>
+  .audio-controls :global(.audio-speed) {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    min-width: 2.75rem;
+  }
+
   .audio-container {
     background-color: var(--surface-var-container);
     display: flex;

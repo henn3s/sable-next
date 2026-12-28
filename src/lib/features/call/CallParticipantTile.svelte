@@ -61,6 +61,7 @@
     onVolumeChange?: (identity: string, volume: number) => void;
     unverified?: boolean;
     deafened?: boolean;
+    reaction?: string;
   }
 
   let {
@@ -80,6 +81,7 @@
     onVolumeChange,
     unverified = false,
     deafened = false,
+    reaction,
   }: Props = $props();
 
   function applyVolume(next: number): void {
@@ -244,8 +246,9 @@
         autoplay
         muted
         playsinline
+        style:--zoom={screenZoom.zoomed ? screenZoom.zoom : undefined}
         style:transform={screenZoom.zoomed
-          ? `translate(${String(screenZoom.pan.x)}px, ${String(screenZoom.pan.y)}px) scale(${String(screenZoom.zoom)})`
+          ? `translate(${String(screenZoom.pan.x)}px, ${String(screenZoom.pan.y)}px)`
           : undefined}
         {@attach attachVideo}
       ></video>
@@ -380,12 +383,18 @@
     {/if}
   </div>
 
+  {#if reaction && !screen}
+    <span class="reaction" role="img" aria-label={i18n.t('call.reacted', { name, reaction })}>
+      {reaction}
+    </span>
+  {/if}
+
   {#if !screen || videoOn}
     <div class="tag">
       {#if screen}
         <MonitorIcon aria-hidden="true" weight="fill" />
       {:else if deafened}
-        {@const deafenedLabel = i18n.t('call.deafened')}
+        {const deafenedLabel = $derived(i18n.t('call.deafened'))}
         <Tooltip label={deafenedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="muted">
@@ -395,7 +404,7 @@
           {/snippet}
         </Tooltip>
       {:else if muted}
-        {@const mutedLabel = i18n.t('call.muted')}
+        {const mutedLabel = $derived(i18n.t('call.muted'))}
         <Tooltip label={mutedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="muted">
@@ -407,7 +416,7 @@
       {/if}
       <span class="name">{label}</span>
       {#if unverified}
-        {@const unverifiedLabel = i18n.t('call.unverifiedDevice')}
+        {const unverifiedLabel = $derived(i18n.t('call.unverifiedDevice'))}
         <Tooltip label={unverifiedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="unverified">
@@ -418,7 +427,7 @@
         </Tooltip>
       {/if}
       {#if quality === 'poor'}
-        {@const qualityLabel = i18n.t('call.connectionPoor')}
+        {const qualityLabel = $derived(i18n.t('call.connectionPoor'))}
         <Tooltip label={qualityLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="quality">
@@ -428,7 +437,7 @@
           {/snippet}
         </Tooltip>
       {:else if quality === 'lost'}
-        {@const qualityLabel = i18n.t('call.connectionLost')}
+        {const qualityLabel = $derived(i18n.t('call.connectionLost'))}
         <Tooltip label={qualityLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="quality lost">
@@ -542,6 +551,17 @@
     block-size: 100%;
     inline-size: 100%;
     overflow: hidden;
+    position: relative;
+  }
+
+  .zoom-frame .video {
+    block-size: calc(100% * var(--zoom, 1));
+    inline-size: calc(100% * var(--zoom, 1));
+    /* stylelint-disable-next-line csstools/use-logical -- centred, so the same in both directions */
+    left: 50%;
+    position: absolute;
+    top: 50%;
+    translate: -50% -50%;
   }
 
   .zoom-frame.zoomable {
@@ -563,7 +583,9 @@
 
   @media (prefers-reduced-motion: no-preference) {
     .zoom-frame .video {
-      transition: transform var(--motion-normal) var(--motion-easing-standard);
+      transition-duration: var(--motion-normal);
+      transition-property: block-size, inline-size, transform;
+      transition-timing-function: var(--motion-easing-standard);
     }
 
     .zoom-frame.dragging .video {
@@ -621,6 +643,27 @@
     box-shadow:
       0 0 0 0.1875rem var(--surface-var-container),
       0 0 0 0.375rem var(--success-main);
+  }
+
+  .reaction {
+    font-size: var(--font-size-emoji-display);
+    inset: var(--space-200) auto auto var(--space-200);
+    line-height: 1;
+    pointer-events: none;
+    position: absolute;
+  }
+
+  @keyframes reaction-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .reaction {
+      animation: reaction-pop 200ms ease-out;
+    }
   }
 
   .tag {

@@ -16,6 +16,7 @@ const CHROME_PX = TIMELINE_LAYOUT.mediaRowChromePx;
 function image(width: number | null, height: number | null) {
   return {
     kind: 'image',
+    edited: false,
     filename: 'Picture',
     caption: null,
     html: null,
@@ -28,6 +29,7 @@ function image(width: number | null, height: number | null) {
     blurhash: null,
     thumbnail: null,
     spoiler: null,
+    alt: null,
     animated: null,
   } as const;
 }

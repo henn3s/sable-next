@@ -15,12 +15,16 @@ mod state;
 mod thread;
 
 pub use diff::map_diff;
-pub use directory::{public_room, room_preview_from_stripped_state, room_preview_view};
+pub use directory::{
+    public_room, room_preview_from_stripped_state, room_preview_from_summary, room_preview_view,
+};
 #[cfg(test)]
 pub(crate) use item::forged_state;
 pub(crate) use item::forged_state_event;
 pub(crate) use item::standalone_item;
-pub use item::{Highlights, LocalContent, aggregation_item, latest_edit_id, timeline_item};
+pub use item::{
+    Highlights, KnownHighlights, LocalContent, aggregation_item, latest_edit_id, timeline_item,
+};
 pub use member::{member_event_view, member_view, room_permissions, room_power_levels};
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use room::room_avatar_url;
@@ -38,8 +42,8 @@ pub(crate) use content::geo_coordinates;
 pub(crate) use diff::apply_diff;
 pub(crate) use forward::{FAMEDLY_FORWARDED, FORWARDED, SABLE_FORWARDED};
 pub(crate) use media::{
-    SPOILER_PROPERTY, SPOILER_REASON_PROPERTY, gallery_filenames, image_thumbnail, media_source,
-    spoiler_reason, video_thumbnail,
+    SPOILER_PROPERTY, SPOILER_REASON_PROPERTY, alt_annotation, alt_text, gallery_filenames,
+    image_thumbnail, media_annotations, media_source, spoiler_reason, video_thumbnail,
 };
 pub(crate) use member::clamp_power_level;
 pub(crate) use profile::{authored_body, per_message_profile};

@@ -3,6 +3,8 @@ use crate::protocol::{
     PostAuthorView, PostMediaKindView, PostMediaView, PostSensitivityView, PostStatsView, PostView,
     RpcError, UrlPreviewVideoView, UrlPreviewView,
 };
+use futures_util::{StreamExt, stream};
+use matrix_sdk::EncryptionState;
 use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
 use matrix_sdk::ruma::events::room::{EncryptedFile, MediaSource};
 use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId};
@@ -41,38 +43,44 @@ pub(crate) fn service_client() -> Result<reqwest::Client, RpcError> {
     })
 }
 
-pub(crate) async fn soliditas_preview(
-    base: &str,
-    target: &str,
-) -> Result<Option<serde_json::Value>, RpcError> {
-    let mut endpoint = url::Url::parse(&format!(
-        "{}/_soliditas/preview_url",
-        base.trim_end_matches('/')
-    ))
-    .map_err(|error| {
+pub(crate) fn service_url(base: &str, path: &str) -> Result<url::Url, RpcError> {
+    url::Url::parse(&format!("{}/_soliditas/{path}", base.trim_end_matches('/'))).map_err(|error| {
         crate::errors::coded(
             "link_preview_url",
             crate::protocol::RpcCode::Unavailable,
             &error,
         )
-    })?;
-    endpoint.query_pairs_mut().append_pair("url", target);
+    })
+}
 
+pub(crate) async fn soliditas_preview(
+    base: &str,
+    target: &str,
+) -> Result<Option<serde_json::Value>, RpcError> {
+    let mut endpoint = service_url(base, "preview_url")?;
+    endpoint.query_pairs_mut().append_pair("url", target);
+    service_json(endpoint).await
+}
+
+/// `None` when the service has nothing for this, an error when asking again may help.
+pub(crate) async fn service_json<T: serde::de::DeserializeOwned>(
+    endpoint: url::Url,
+) -> Result<Option<T>, RpcError> {
     let response = service_client()?
         .get(endpoint)
         .send()
         .await
         .map_err(|error| {
-            tracing::warn!("soliditas preview failed: {}", error.without_url());
+            tracing::warn!("soliditas failed: {}", error.without_url());
             crate::protocol::RpcCode::Unavailable
         })?;
 
     let status = response.status();
-    if status.is_client_error() {
+    if status.is_client_error() && status != reqwest::StatusCode::TOO_MANY_REQUESTS {
         return Ok(None);
     }
     if !status.is_success() {
-        tracing::warn!("soliditas preview answered {status}");
+        tracing::warn!("soliditas answered {status}");
         return Err(crate::protocol::RpcCode::Unavailable.into());
     }
     let body = response.bytes().await.map_err(|error| {
@@ -155,7 +163,7 @@ fn into_post_view(post: Post) -> PostView {
     }
 }
 
-fn encrypted_source(file: Option<serde_json::Value>) -> Option<String> {
+pub(crate) fn encrypted_source(file: Option<serde_json::Value>) -> Option<String> {
     let file: EncryptedFile = serde_json::from_value(file?).ok()?;
     file.url
         .is_valid()
@@ -301,6 +309,10 @@ const MAX_PREVIEW_IMAGE_BYTES: usize = 1024 * 1024;
 
 const MAX_POST_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 
+const PREVIEW_IMAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
+const PREVIEW_IMAGE_CONCURRENCY: usize = 4;
+
 const MAX_BUNDLED_IMAGES: usize = 10;
 pub(crate) const MAX_PREPARED_IMAGES: usize = 32;
 
@@ -393,7 +405,6 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         previews: &[UrlPreviewView],
     ) -> HashMap<String, PreviewImage> {
-        let mut images = HashMap::new();
         let mut wanted: Vec<WantedImage<'_>> = Vec::new();
         for preview in previews {
             for image in preview_images(preview) {
@@ -405,30 +416,86 @@ impl SignedIn {
             }
         }
         if wanted.is_empty() {
-            return images;
+            return HashMap::new();
         }
         let Ok(room) = self.room(room_id) else {
-            return images;
+            return HashMap::new();
         };
         let Ok(encrypted) = self.core().room_is_encrypted(&room).await else {
-            return images;
+            return HashMap::new();
         };
         let client = room.client();
-        for wanted in wanted {
-            let prepared =
-                self.prepared_image((room_id.clone(), encrypted, wanted.source.to_owned()));
-            if let Ok(image) = prepared
-                .get_or_try_init(|| async {
-                    self.upload_preview_image(&client, &wanted, encrypted)
-                        .await
-                        .ok_or(())
-                })
-                .await
-            {
-                images.insert(wanted.source.to_owned(), image.clone());
-            }
-        }
-        images
+        let uploads: Vec<_> = wanted
+            .iter()
+            .map(|image| self.prepare_preview_image(&client, room_id, image, encrypted))
+            .collect();
+        stream::iter(uploads)
+            .buffer_unordered(PREVIEW_IMAGE_CONCURRENCY)
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    async fn prepare_preview_image(
+        &self,
+        client: &matrix_sdk::Client,
+        room_id: &OwnedRoomId,
+        image: &WantedImage<'_>,
+        encrypted: bool,
+    ) -> Option<(String, PreviewImage)> {
+        let source = image.source.to_owned();
+        let prepared = self.prepared_image((room_id.clone(), encrypted, source.clone()));
+        let uploaded = prepared
+            .get_or_try_init(|| async {
+                self.upload_preview_image(client, image, encrypted)
+                    .await
+                    .ok_or(())
+            })
+            .await
+            .ok()?;
+        Some((source, uploaded.clone()))
+    }
+
+    /// Waits for uploads the composer started, so a message sent right after the link keeps its images.
+    pub(crate) async fn send_preview_images(
+        &self,
+        room_id: &OwnedRoomId,
+        previews: &[UrlPreviewView],
+    ) -> HashMap<String, PreviewImage> {
+        matrix_sdk::timeout::timeout(
+            self.prepare_preview_images(room_id, previews),
+            PREVIEW_IMAGE_WAIT,
+        )
+        .await
+        .unwrap_or_else(|_| self.ready_preview_images(room_id, previews))
+    }
+
+    fn ready_preview_images(
+        &self,
+        room_id: &OwnedRoomId,
+        previews: &[UrlPreviewView],
+    ) -> HashMap<String, PreviewImage> {
+        let Ok(room) = self.room(room_id) else {
+            return HashMap::new();
+        };
+        let encrypted = match room.encryption_state() {
+            EncryptionState::Encrypted => true,
+            EncryptionState::NotEncrypted => false,
+            EncryptionState::Unknown => return HashMap::new(),
+        };
+        let state = self.state();
+        let mut prepared = state.preview_images.lock();
+        previews
+            .iter()
+            .flat_map(preview_images)
+            .filter_map(|wanted| {
+                let key = (room_id.clone(), encrypted, wanted.source.to_owned());
+                let image = prepared.get(&key)?.get()?.clone();
+                Some((wanted.source.to_owned(), image))
+            })
+            .collect()
     }
 
     /// Shared by the composer's early preparation and the send, so an image uploads once.

@@ -35,7 +35,7 @@ use crate::protocol::{
 use super::content::{content, raw_formatted_body};
 use super::diff::diff_values;
 use super::forward::{forward_meta, forwarded, original_content};
-use super::media::spoiler_reason;
+use super::media::{media_annotations, spoiler_reason};
 use super::previews::{bundled_link_previews, link_previews_removed};
 use super::profile::per_message_profile;
 use super::raw::RawFields;
@@ -73,23 +73,72 @@ impl Highlights {
         Self(holds)
     }
 
-    pub async fn for_diffs(
-        push: Option<&PushContext>,
-        diffs: &[eyeball_im::VectorDiff<Arc<TimelineItem>>],
-    ) -> Self {
-        let mut items = Vec::new();
-        for diff in diffs {
-            items.extend(diff_values(diff));
-        }
-        Self::compute(push, items).await
-    }
-
     fn holds(&self, id: &str, event: &EventTimelineItem) -> bool {
         self.0
             .get(id)
             .copied()
             .unwrap_or_else(|| event.is_highlighted())
     }
+}
+
+/// Each item's highlight with the content it was computed from, so a receipt or a reaction on an
+/// item does not read the room's push context again.
+#[derive(Default)]
+pub struct KnownHighlights(HashMap<String, (u64, bool)>);
+
+impl KnownHighlights {
+    pub async fn for_diffs(
+        &mut self,
+        room: &Room,
+        diffs: &[eyeball_im::VectorDiff<Arc<TimelineItem>>],
+    ) -> Highlights {
+        if diffs.iter().any(|diff| {
+            matches!(
+                diff,
+                eyeball_im::VectorDiff::Clear | eyeball_im::VectorDiff::Reset { .. }
+            )
+        }) {
+            self.0.clear();
+        }
+        let mut known = HashMap::new();
+        let mut unknown = Vec::new();
+        for item in diffs.iter().flat_map(diff_values) {
+            let TimelineItemKind::Event(event) = item.kind() else {
+                continue;
+            };
+            if event.is_own() {
+                continue;
+            }
+            let Some(raw) = event.latest_json().or_else(|| event.original_json()) else {
+                continue;
+            };
+            let id = item.unique_id().0.clone();
+            let content = content_hash(raw.json().get());
+            match self.0.get(&id) {
+                Some(&(hash, highlighted)) if hash == content => {
+                    known.insert(id, highlighted);
+                }
+                _ => unknown.push((id, content, raw)),
+            }
+        }
+        if !unknown.is_empty()
+            && let Some(push) = room.push_context().await.ok().flatten()
+        {
+            for (id, content, raw) in unknown {
+                let highlighted = highlights_me(&push, raw).await;
+                self.0.insert(id.clone(), (content, highlighted));
+                known.insert(id, highlighted);
+            }
+        }
+        Highlights(known)
+    }
+}
+
+fn content_hash(json: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::hash::DefaultHasher::new();
+    json.hash(&mut hasher);
+    hasher.finish()
 }
 
 async fn highlights_me<T>(push: &PushContext, raw: &Raw<T>) -> bool {
@@ -106,6 +155,7 @@ struct LocalFields {
     formatted_body: Option<String>,
     spoiler: Option<String>,
     gallery_spoilers: Vec<Option<String>>,
+    annotations: Option<serde_json::Value>,
 }
 
 #[derive(Default)]
@@ -231,12 +281,16 @@ impl LocalContent {
                             .collect()
                     })
                     .unwrap_or_default(),
+                annotations: Some(media_annotations(&content))
+                    .filter(|annotations| !annotations.is_empty())
+                    .map(serde_json::Value::Object),
             })
             .filter(|fields| {
                 fields.profile.is_some()
                     || fields.formatted_body.is_some()
                     || fields.spoiler.is_some()
                     || fields.gallery_spoilers.iter().any(Option::is_some)
+                    || fields.annotations.is_some()
             });
         match fields {
             Some(fields) => {
@@ -624,6 +678,7 @@ pub fn timeline_item(
             raw.echo_gallery_spoilers = local
                 .map(|fields| fields.gallery_spoilers.clone())
                 .unwrap_or_default();
+            raw.echo_annotations = local.and_then(|fields| fields.annotations.clone());
             let message_profile = message_profile(event, &raw, local, local_content);
 
             let mention = mention(event, own_user_id, highlights.holds(&id, event));

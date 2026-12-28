@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use crate::lenient::state_json;
 use crate::tasks::JoinHandleExt;
 use futures_util::StreamExt;
 use futures_util::pin_mut;
 use matrix_sdk::RoomState;
-use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::account::request_openid_token;
 use matrix_sdk::ruma::api::client::delayed_events::update_delayed_event::UpdateAction;
@@ -44,7 +44,7 @@ use crate::view::ObjectOnly;
 use crate::{Core, ResultExt, SignedIn};
 
 const MAX_TIMELINE_EVENTS: usize = 500;
-const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
+pub(crate) const WIDGET_STATE_TYPE: &str = "im.vector.modular.widgets";
 const DEFAULT_INTEGRATION_MANAGER: (&str, &str) =
     ("https://scalar.vector.im/api", "https://scalar.vector.im");
 
@@ -410,13 +410,7 @@ impl SignedIn {
 
         Ok(events
             .into_iter()
-            .filter_map(|event| {
-                let raw = match &event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                serde_json::from_str::<Value>(raw.get()).ok()
-            })
+            .filter_map(|event| serde_json::from_str::<Value>(state_json(&event)).ok())
             .filter(wanted)
             .map(|json| with_room_id(json, room_id))
             .collect())
@@ -459,36 +453,22 @@ impl SignedIn {
         let client = self.client();
         let delay = Duration::from_millis(delay_ms);
 
-        if state_key.is_some() {
-            let event = DelayedEvent {
-                room_id: room_id.clone(),
-                event_type: event_type.to_owned(),
-                state_key,
-                content: serde_json::value::to_raw_value(&content).or_failed(self.core(), LABEL)?,
-                delay,
-                sticky_duration_ms: None,
-            };
-            return delayed_events::send(client, support, event)
-                .await
-                .or_failed(self.core(), LABEL);
-        }
-        if let Some(duration) = sticky_duration_ms {
+        if state_key.is_none() {
             if self.core().room_is_encrypted(&room).await? {
                 return Err(RpcCode::EncryptedScheduleUnsupported.into());
             }
-            return sticky::send_delayed_event(
-                client, support, &room, event_type, content, delay, duration,
-            )
-            .await
-            .or_failed(self.core(), LABEL);
-        }
-        if self.core().room_is_encrypted(&room).await? {
-            return Err(RpcCode::EncryptedScheduleUnsupported.into());
+            if let Some(duration) = sticky_duration_ms {
+                return sticky::send_delayed_event(
+                    client, support, &room, event_type, content, delay, duration,
+                )
+                .await
+                .or_failed(self.core(), LABEL);
+            }
         }
         let event = DelayedEvent {
             room_id: room_id.clone(),
             event_type: event_type.to_owned(),
-            state_key: None,
+            state_key,
             content: serde_json::value::to_raw_value(&content).or_failed(self.core(), LABEL)?,
             delay,
             sticky_duration_ms: None,
@@ -811,14 +791,11 @@ impl SignedIn {
     }
 
     async fn integration_manager(&self, label: &str) -> Result<IntegrationManager, RpcError> {
-        let client = self.client();
-
-        let mut managers = Vec::new();
-        if let Ok(base) = url::Url::parse(client.homeserver().as_str())
-            && let Some(well_known) = fetch_well_known(client, &base).await
-        {
-            managers = managers_from_well_known(&well_known);
-        }
+        let mut managers = self
+            .well_known()
+            .await?
+            .map(|well_known| managers_from_well_known(&well_known))
+            .unwrap_or_default();
         if let Some(widgets) = self
             .global_account_data(GlobalAccountDataEventType::from("m.widgets"), label)
             .await?
@@ -977,31 +954,26 @@ impl SignedIn {
             .collect()
     }
 
-    pub(crate) fn watch_room_widgets(&self, generation: u64) {
-        let client = self.client();
-        let handle = client.add_event_handler({
+    pub(crate) fn watch_room_widgets(&self) {
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
                 async move {
                     let kind = raw.get_field::<String>("type").ok().flatten();
                     if matches!(kind.as_deref(), Some(WIDGET_STATE_TYPE | "m.widget")) {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::RoomWidgetsChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::RoomWidgetsChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }
         });
-        self.track_session_handler(client, handle);
     }
 
-    pub(crate) fn watch_widget_feed(&self, generation: u64) {
+    pub(crate) fn watch_widget_feed(&self) {
         let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncTimelineEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -1015,16 +987,12 @@ impl SignedIn {
                     if event.get("type").and_then(Value::as_str) == Some("m.room.encrypted") {
                         return;
                     }
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::WidgetRoomEvent {
-                            event: with_room_id(event, room.room_id()),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::WidgetRoomEvent {
+                        event: with_room_id(event, room.room_id()),
+                    });
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
         let core = self.clone();
         let messages = client.subscribe_to_custom_to_device_messages(Vec::new());
@@ -1038,13 +1006,10 @@ impl SignedIn {
                     let Ok(event) = serde_json::from_str::<Value>(message.raw.json().get()) else {
                         continue;
                     };
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::WidgetToDevice {
-                            event,
-                            encrypted: message.encryption_info.is_some(),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::WidgetToDevice {
+                        event,
+                        encrypted: message.encryption_info.is_some(),
+                    });
                 }
             })
             .abort_on_drop(),

@@ -1,18 +1,13 @@
 <script lang="ts">
   import { roomPermissionsFor } from '#lib/rooms/room-permissions.svelte.js';
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy } from 'svelte';
 
-  import type {
-    FieldEdit,
-    PronounView,
-    ProfileView,
-    RoomPowerLevelsView,
-  } from '#src/generated/protocol';
+  import type { FieldEdit, ProfileView, RoomPowerLevelsView } from '#src/generated/protocol';
   import { useCoreClient } from '#lib/core/context.js';
   import { setMemberLook } from '#lib/core/api/members.js';
   import { COSMETIC_EVENT_TYPES, pronounSets } from '#lib/features/composer/slash-commands.js';
   import { MAX_DISPLAY_NAME_LENGTH } from '#lib/profile/fields.js';
-  import { MAX_PRONOUN_INPUT } from '#lib/profile/pronouns.js';
+  import { MAX_PRONOUN_INPUT, pronounText } from '#lib/profile/pronouns.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import MentionProfileCard from '#lib/features/room/members/MentionProfileCard.svelte';
@@ -28,6 +23,7 @@
   import { previewMessage } from '#lib/features/room/timeline/preview-message.js';
   import { requestCrop } from '#lib/ui/image-crop/crop-request.svelte.js';
   import { uprightImageBytes } from '#lib/ui/upright-jpeg.js';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import ColorSetting from '#lib/ui/ColorSetting.svelte';
   import { hexColorOrEmpty } from '#lib/ui/hex-color.js';
   import { type SenderCosmetics } from '#lib/rooms/room-cosmetics.svelte.js';
@@ -59,12 +55,41 @@
   let avatarFile = $state<File | null>(null);
   let avatarPreview = $state<string | null>(null);
   let permissions = $derived(roomPermissions.get(spaceId));
-  let levels = $state.raw<RoomPowerLevelsView | null>(null);
-  let loading = $state(true);
   let saving = $state(false);
-  let error = $state<string | null>(null);
+  let actionError = $state<string | null>(null);
   let applied = $state<{ done: number; failed: number; total: number } | null>(null);
-  let run = 0;
+
+  const profileLoader = new Loader(
+    async () => {
+      const target = spaceId;
+      applied = null;
+      setAvatar(null);
+      const [look, , levels] = await Promise.all([
+        core.rpc.members.look({ room_id: target }),
+        roomPermissions.load(target),
+        core.rpc.members.powerLevels({ room_id: target }),
+      ]);
+      const next: Draft = {
+        name: look.display_name === profile.display_name ? '' : (look.display_name ?? ''),
+        pronouns: pronounText(look.pronouns),
+        light: look.color_on_light ?? '',
+        dark: look.color_on_dark ?? '',
+        avatar: look.avatar_url === profile.avatar_url ? null : look.avatar_url,
+      };
+      return { next, levels };
+    },
+    {
+      resetOn: () => spaceId,
+      onLoad: ({ next }) => {
+        draft = { ...next };
+        base = { ...next };
+      },
+      onError: (failure) => console.warn('[sable space] profile unavailable', failure),
+    }
+  );
+  let levels = $derived<RoomPowerLevelsView | null>(profileLoader.data?.levels ?? null);
+  let loading = $derived(profileLoader.loading);
+  let error = $derived(actionError ?? (profileLoader.failed ? t('room.settingsFailed') : null));
 
   let space = $derived(roomList.byId(spaceId));
   let ownLevel = $derived(permissions?.own_power_level ?? 0);
@@ -75,18 +100,7 @@
   );
   let profileName = $derived(profile.display_name);
   let shownAvatar = $derived(avatarPreview ?? draft.avatar ?? profile.avatar_url);
-  let pronounViews = $derived<PronounView[]>(
-    draft.pronouns
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter((entry) => entry !== '')
-      .map((entry) => {
-        const [first = '', second] = entry.split(':');
-        return second === undefined
-          ? { summary: entry, language: null }
-          : { summary: second.trim(), language: first.trim() || null };
-      })
-  );
+  let pronounViews = $derived(pronounSets(draft.pronouns));
   let previewProfile = $derived<ProfileView>({
     ...profile,
     display_name: draft.name.trim() || profile.display_name,
@@ -113,11 +127,6 @@
     })
   );
 
-  $effect(() => {
-    const target = spaceId;
-    untrack(() => void load(target));
-  });
-
   onDestroy(() => {
     if (avatarPreview) URL.revokeObjectURL(avatarPreview);
   });
@@ -128,41 +137,6 @@
     avatarPreview = file ? URL.createObjectURL(file) : null;
   }
 
-  async function load(target: string): Promise<void> {
-    const current = ++run;
-    loading = true;
-    error = null;
-    applied = null;
-    setAvatar(null);
-    try {
-      const [look, , nextLevels] = await Promise.all([
-        core.rpc.members.look({ room_id: target }),
-        roomPermissions.load(target),
-        core.rpc.members.powerLevels({ room_id: target }),
-      ]);
-      if (current !== run) return;
-      levels = nextLevels;
-      const next: Draft = {
-        name: look.display_name === profile.display_name ? '' : (look.display_name ?? ''),
-        pronouns: look.pronouns
-          .map((set) => `${set.language ? `${set.language}:` : ''}${set.summary}`)
-          .join(', '),
-        light: look.color_on_light ?? '',
-        dark: look.color_on_dark ?? '',
-        avatar: look.avatar_url === profile.avatar_url ? null : look.avatar_url,
-      };
-      draft = { ...next };
-      base = { ...next };
-    } catch (failure) {
-      if (current === run) {
-        console.warn('[sable space] profile unavailable', failure);
-        error = t('room.settingsFailed');
-      }
-    } finally {
-      if (current === run) loading = false;
-    }
-  }
-
   function field(value: string | null | undefined): FieldEdit {
     return value ? { kind: 'set', value } : { kind: 'clear' };
   }
@@ -170,7 +144,7 @@
   async function save(): Promise<void> {
     if (!dirty || saving) return;
     saving = true;
-    error = null;
+    actionError = null;
     try {
       let avatar = draft.avatar;
       if (avatarFile) {
@@ -203,7 +177,7 @@
       setAvatar(null);
     } catch (failure) {
       console.warn('[sable space] profile not saved', failure);
-      error = t('room.settingsFailed');
+      actionError = t('room.settingsFailed');
     } finally {
       saving = false;
     }
@@ -212,13 +186,13 @@
   function cancel(): void {
     draft = { ...base };
     setAvatar(null);
-    error = null;
+    actionError = null;
   }
 
   async function applyToRooms(): Promise<void> {
     if (saving) return;
     saving = true;
-    error = null;
+    actionError = null;
     let progress = { done: 0, failed: 0, total: applyTargets.length };
     applied = progress;
     for (const child of applyTargets) {
@@ -297,9 +271,9 @@
         >
           {#snippet nameField()}
             <div class="caption-field">
-              <label class="caption" for="space-display-name"
-                >{i18n.t('room.cosmeticsNameSpace')}</label
-              >
+              <label class="caption" for="space-display-name">
+                {i18n.t('room.cosmeticsNameSpace')}
+              </label>
               <TextInput
                 id="space-display-name"
                 class="inline-edit hero-name"
@@ -343,7 +317,7 @@
           {#snippet actions()}
             <label class="file-button btn btn-secondary btn-small">
               <input
-                use:nativeFilePicker
+                {@attach nativeFilePicker}
                 type="file"
                 accept="image/*"
                 disabled={loading}
@@ -363,8 +337,10 @@
                 onclick={() => {
                   setAvatar(null);
                   draft.avatar = null;
-                }}>{i18n.t('room.cosmeticsAvatarReset')}</Button
+                }}
               >
+                {i18n.t('room.cosmeticsAvatarReset')}
+              </Button>
             {/if}
           {/snippet}
         </ProfileCard>
@@ -398,8 +374,10 @@
             <Button
               size="small"
               disabled={saving || dirty || applyTargets.length === 0}
-              onclick={() => void applyToRooms()}>{i18n.t('common.apply')}</Button
+              onclick={() => void applyToRooms()}
             >
+              {i18n.t('common.apply')}
+            </Button>
           </div>
         </fieldset>
       </div>
@@ -408,9 +386,9 @@
         {:else if dirty}<p class="actions-note" role="status">
             {i18n.t('settings.unsavedChanges')}
           </p>{/if}
-        <Button type="submit" variant="primary" disabled={!dirty || loading} loading={saving}
-          >{i18n.t('common.save')}</Button
-        >
+        <Button type="submit" variant="primary" disabled={!dirty || loading} loading={saving}>
+          {i18n.t('common.save')}
+        </Button>
         <Button disabled={!dirty || saving} onclick={cancel}>{i18n.t('common.cancel')}</Button>
       </div>
     </form>

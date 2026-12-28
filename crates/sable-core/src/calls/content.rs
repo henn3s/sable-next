@@ -13,6 +13,15 @@ use serde::Serialize;
 use super::membership::{self, CallMember};
 use crate::protocol::{CallIntent, CallMode};
 
+impl From<CallIntent> for RumaCallIntent {
+    fn from(intent: CallIntent) -> Self {
+        match intent {
+            CallIntent::Audio => Self::Audio,
+            CallIntent::Video => Self::Video,
+        }
+    }
+}
+
 pub(super) fn content(
     room_id: &OwnedRoomId,
     own: &CallMember,
@@ -112,18 +121,14 @@ pub(super) fn content_at(
             },
             versions: own.uses_sticky_identity().then_some([]),
             msc4354_sticky_key: own.member_id.clone(),
+            sticky_key: own.member_id.clone(),
             flags,
         })
     } else {
         let mut application = CallApplicationContent::new(String::new(), CallScope::Room);
-        application.call_intent = intent.map(|intent| match intent {
-            CallIntent::Audio => RumaCallIntent::Audio,
-            CallIntent::Video => RumaCallIntent::Video,
-        });
+        application.call_intent = intent.map(Into::into);
         let mut focus_active = ActiveLivekitFocus::new();
-        if own.mode == CallMode::Compatibility {
-            focus_active.focus_selection = FocusSelection::from("multi_sfu");
-        }
+        focus_active.focus_selection = FocusSelection::from("multi_sfu");
         MembershipContent::Legacy(LegacyOut {
             session: CallMemberEventContent::new(
                 Application::Call(application),
@@ -278,6 +283,7 @@ pub(super) struct Matrix2Out {
     #[serde(skip_serializing_if = "Option::is_none")]
     versions: Option<[(); 0]>,
     msc4354_sticky_key: Option<String>,
+    sticky_key: Option<String>,
     #[serde(flatten)]
     flags: SableFlags,
 }

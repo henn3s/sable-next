@@ -71,7 +71,7 @@
     <div class={['post-media', { grid: items.length > 1 }]}>
       {#each items as item, index (index)}
         {#if item.kind === 'image' && item.source}
-          {@const source = item.source}
+          {const source = $derived(item.source)}
           <MediaImage
             class="post-media-image"
             {source}
@@ -87,7 +87,9 @@
             }}
           />
         {:else if item.kind !== 'image'}
-          {@const video = items.slice(0, index).filter((media) => media.kind !== 'image').length}
+          {const video = $derived(
+            items.slice(0, index).filter((media) => media.kind !== 'image').length
+          )}
           <VideoPlayer
             class="post-media-video"
             source={item.source}
@@ -132,7 +134,7 @@
     </a>
     {@render content(post, 'post')}
     {#if post.quote}
-      {@const quote = post.quote}
+      {const quote = $derived(post.quote)}
       <div class="post-quote">
         {@render author(quote, 20)}
         {@render content(quote, 'quote')}
@@ -146,29 +148,32 @@
               <span
                 class="post-stat"
                 title={i18n.t('timeline.postReplies', { count: post.stats.replies })}
-                ><ChatDotsIcon aria-hidden="true" />{post.stats.replies}</span
               >
+                <ChatDotsIcon aria-hidden="true" />{post.stats.replies}
+              </span>
             {/if}
             {#if post.stats.reposts !== null}
               <span
                 class="post-stat"
                 title={i18n.t('timeline.postReposts', { count: post.stats.reposts })}
-                ><RepeatIcon aria-hidden="true" />{post.stats.reposts}</span
               >
+                <RepeatIcon aria-hidden="true" />{post.stats.reposts}
+              </span>
             {/if}
             {#if post.stats.likes !== null}
               <span
                 class="post-stat"
                 title={i18n.t('timeline.postLikes', { count: post.stats.likes })}
-                ><HeartIcon aria-hidden="true" />{post.stats.likes}</span
               >
+                <HeartIcon aria-hidden="true" />{post.stats.likes}
+              </span>
             {/if}
           </span>
         {/if}
         {#if post.created_at !== null}
-          <time class="post-time" datetime={new Date(post.created_at).toISOString()}
-            >{formatMessageTimestamp(post.created_at)}</time
-          >
+          <time class="post-time" datetime={new Date(post.created_at).toISOString()}>
+            {formatMessageTimestamp(post.created_at)}
+          </time>
         {/if}
       </div>
     {/if}

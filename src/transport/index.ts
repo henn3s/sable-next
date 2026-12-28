@@ -28,6 +28,7 @@ export type Attachment = {
   threadRoot?: string | null;
   persona?: PerMessageProfileView | null;
   spoiler?: boolean;
+  alt?: string | null;
 };
 
 export type Gallery = {
@@ -45,7 +46,7 @@ export type Gallery = {
 
 export type GalleryAttachment = Pick<
   Attachment,
-  'filename' | 'mime' | 'bytes' | 'info' | 'thumbnail' | 'spoiler'
+  'filename' | 'mime' | 'bytes' | 'info' | 'thumbnail' | 'spoiler' | 'alt'
 >;
 
 function describe(detail: RpcError): string {
@@ -107,6 +108,8 @@ export function transportFailure(reason: string): RpcError {
   return { code: 'failed', log_id: reason, report: null };
 }
 
+export type MediaUrl = { url: string; mime: string; animated: boolean | null };
+
 export interface Transport {
   /** Runs `"<domain>.<method>"`; typed through `createRpc`. */
   call(method: string, params: unknown): Promise<unknown>;
@@ -118,6 +121,9 @@ export interface Transport {
     height: number,
     background?: boolean
   ): Promise<Uint8Array<ArrayBuffer>>;
+
+  /** A URL the web view loads itself, so the bytes never become a blob. Native shells only. */
+  mediaUrl?(source: string, width: number, height: number, mime?: string): Promise<MediaUrl>;
 
   /** Drops every stored copy of a source, so the next fetch asks the homeserver. */
   forgetMedia(source: string): Promise<void>;

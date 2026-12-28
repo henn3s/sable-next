@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Copied } from '#lib/ui/copied.svelte.js';
+  import { redact } from '#lib/privacy/redact.js';
   import type { ClassValue } from 'svelte/elements';
   import type { Snippet } from 'svelte';
   import type { PresenceView } from '#src/generated/protocol';
@@ -121,6 +122,7 @@
 </script>
 
 <section
+  data-sable="profile-card"
   ondragstart={(event) => {
     event.preventDefault();
   }}
@@ -151,12 +153,11 @@
       <Banner source={banner} name={displayName} width={720} height={240} />
     {:else if cover}
       <MediaImage
-        class={banner ? 'banner-image' : 'banner-image banner-image-fallback'}
+        class="banner-image banner-image-fallback"
         source={cover}
         alt=""
         width={720}
         height={240}
-        original={banner !== null && preferences.autoplayGifs}
       />
     {/if}
   </div>
@@ -242,7 +243,7 @@
             type="button"
             onclick={() => void copied.copy(userId)}
           >
-            {userId}
+            {redact(userId)}
             {#if copied.value}
               <CheckIcon size="1em" aria-hidden="true" />
             {:else}

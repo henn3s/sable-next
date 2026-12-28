@@ -9,6 +9,7 @@ import {
   nativeImage,
   protocol,
   powerMonitor,
+  powerSaveBlocker,
   screen,
   session,
   shell,
@@ -39,8 +40,18 @@ import type {
 } from '../../src/lib/platform/file-dialog-types';
 
 import { deepLinksIn, deepLinkSchemes } from './deep-links';
+import { CaptureAppMonitor, listProcessNames } from './capture-apps';
+import { DisplayAwake } from './display-awake';
+import { parseTaskbarProgress } from './progress';
+import { parseShellMenu } from './shell-menu';
+import { shellActionUrl, type ShellMenuEntry } from '../../src/lib/platform/shell-action-types';
 import { AuthLoopback } from './auth-loopback';
 import { CallShortcuts, validBindings } from './call-shortcuts';
+import {
+  clearNotificationIcons,
+  DesktopNotifications,
+  validRequest,
+} from './desktop-notifications';
 import { autostartAvailable, setLaunchAtLogin } from './autostart';
 import { installMethod } from './install-method';
 import { registerContextMenu } from './context-menu';
@@ -70,6 +81,7 @@ import { relaunchOptions } from './relaunch';
 import { closeAction, DesktopTray, hideToTray } from './tray';
 import { waitForTrayHost } from './tray-host';
 import { registerUpdater, supportsAutoUpdate } from './updater';
+import { attachMediaServer, MEDIA_SCHEME, serveMedia } from './media-scheme';
 import {
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -90,6 +102,7 @@ const callShortcuts = new CallShortcuts((event) => {
     mainWindow.webContents.send('sable-call-shortcut', event);
 });
 let desktopAppId: string | undefined;
+let desktopNotifications: DesktopNotifications | undefined;
 let accessibilityPrompted = false;
 const SCHEME = 'sable-app';
 const DEEP_LINK_SCHEMES = deepLinkSchemes(IDENTIFIER);
@@ -154,7 +167,7 @@ function setFeatures(enable: string[], disable: string[]): void {
 }
 
 if (!settings.hardwareAcceleration) app.disableHardwareAcceleration();
-const enabledFeatures = isFreedesktop ? ['WebRtcPipeWireCamera'] : [];
+const enabledFeatures = process.env.FLATPAK_ID ? ['WebRtcPipeWireCamera'] : [];
 if (settings.hardwareAcceleration && settings.hardwareVideoEncode) {
   enabledFeatures.push('AcceleratedVideoEncoder');
 }
@@ -183,6 +196,10 @@ if (process.platform === 'win32') {
 }
 
 protocol.registerSchemesAsPrivileged([
+  {
+    scheme: MEDIA_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  },
   {
     scheme: SCHEME,
     privileges: {
@@ -409,6 +426,8 @@ function startCore(): UtilityProcess {
     },
   });
 
+  attachMediaServer(child);
+
   child.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('keyringUnavailable' in message))
       return;
@@ -502,6 +521,65 @@ ipcMain.handle('sable-badge', (event, count: unknown, overlay: unknown) => {
   }
 });
 
+ipcMain.on('sable-taskbar-progress', (event, progress: unknown, mode: unknown) => {
+  const value = isAppFrame(event.senderFrame) ? parseTaskbarProgress(progress, mode) : null;
+  if (value) windowOf(event)?.setProgressBar(value.progress, { mode: value.mode });
+});
+
+const displayAwake = new DisplayAwake(powerSaveBlocker);
+
+ipcMain.on('sable-keep-display-awake', (event, on: unknown) => {
+  if (isAppFrame(event.senderFrame) && typeof on === 'boolean') displayAwake.set(on);
+});
+
+const captureApps = new CaptureAppMonitor(listProcessNames, (running) => {
+  if (mainWindow && !mainWindow.isDestroyed())
+    mainWindow.webContents.send('sable-capture-apps', running);
+});
+
+ipcMain.on('sable-capture-apps-watch', (event, on: unknown) => {
+  if (
+    isAppFrame(event.senderFrame) &&
+    event.sender === mainWindow?.webContents &&
+    typeof on === 'boolean'
+  )
+    captureApps.watch(on);
+});
+
+function applyShellMenu(entries: ShellMenuEntry[]): void {
+  const [scheme] = DEEP_LINK_SCHEMES;
+  if (!scheme) return;
+  if (process.platform === 'win32' && app.isPackaged) {
+    app.setUserTasks(
+      entries.map((entry) => ({
+        program: process.execPath,
+        arguments: shellActionUrl(scheme, entry),
+        iconPath: process.execPath,
+        iconIndex: 0,
+        title: entry.label,
+        description: entry.label,
+      }))
+    );
+  } else if (process.platform === 'darwin') {
+    app.dock?.setMenu(
+      Menu.buildFromTemplate(
+        entries.map((entry) => ({
+          label: entry.label,
+          click: () => {
+            deliverDeepLinks([shellActionUrl(scheme, entry)]);
+            showMainWindow();
+          },
+        }))
+      )
+    );
+  }
+}
+
+ipcMain.handle('sable-shell-menu', (event, value: unknown) => {
+  const entries = isAppFrame(event.senderFrame) ? parseShellMenu(value) : null;
+  if (entries) applyShellMenu(entries);
+});
+
 ipcMain.on('sable-request-attention', (event) => {
   const window = windowOf(event);
   if (window && !window.isFocused()) window.flashFrame(true);
@@ -534,11 +612,50 @@ function settingChanged(): void {
   settingChangeTimer = setTimeout(systemTimeFormatChanged, 500);
 }
 
-ipcMain.handle('sable-gpu-video-status', (event) => {
-  if (!isAppFrame(event.senderFrame)) return null;
-  const status = app.getGPUFeatureStatus();
-  return { encode: status.video_encode, decode: status.video_decode };
-});
+function readDesktopAppId(): string {
+  desktopAppId ??= (
+    JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
+      desktopName: string;
+    }
+  ).desktopName.replace(/\.desktop$/, '');
+  return desktopAppId;
+}
+
+function notificationsOf(event: IpcMainEvent | IpcMainInvokeEvent): DesktopNotifications | null {
+  if (!isAppFrame(event.senderFrame) || event.sender !== mainWindow?.webContents) return null;
+  desktopNotifications ??= new DesktopNotifications(
+    app.getPath('userData'),
+    app.getName(),
+    readDesktopAppId(),
+    (notification) => {
+      if (mainWindow && !mainWindow.isDestroyed())
+        mainWindow.webContents.send('sable-notification-event', notification);
+    }
+  );
+  return desktopNotifications;
+}
+
+if (process.platform === 'linux') {
+  ipcMain.handle('sable-notification-show', (event, request: unknown) => {
+    const notifications = notificationsOf(event);
+    if (!notifications || !validRequest(request)) throw new Error('Invalid notification');
+    return notifications.show(request);
+  });
+  ipcMain.on('sable-notification-close', (event, id: unknown) => {
+    if (typeof id === 'number')
+      void notificationsOf(event)
+        ?.close(id)
+        .catch(() => {});
+  });
+  ipcMain.handle('sable-notification-inhibited', (event) =>
+    notificationsOf(event)
+      ?.inhibited()
+      .catch(() => false)
+  );
+  ipcMain.handle('sable-notification-sound', (event, wav: unknown) =>
+    notificationsOf(event)?.setSound(wav)
+  );
+}
 
 ipcMain.handle('sable-call-shortcuts', (event, bindings: unknown) => {
   if (
@@ -547,13 +664,8 @@ ipcMain.handle('sable-call-shortcuts', (event, bindings: unknown) => {
     !validBindings(bindings)
   )
     return;
-  desktopAppId ??= (
-    JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
-      desktopName: string;
-    }
-  ).desktopName.replace(/\.desktop$/, '');
   callShortcuts.setFocused(mainWindow.isFocused());
-  callShortcuts.configure(bindings, process.platform, isWayland, desktopAppId);
+  callShortcuts.configure(bindings, process.platform, isWayland, readDesktopAppId());
   if (
     process.platform === 'darwin' &&
     callShortcuts.backend === 'exclusive' &&
@@ -615,6 +727,7 @@ function createWindow(): BrowserWindow {
     minHeight: Math.min(MIN_HEIGHT, workArea.height),
     show: false,
     autoHideMenuBar: true,
+    transparent: isFreedesktop,
     ...(settings.customTitleBar &&
       (process.platform === 'darwin' ? { titleBarStyle: 'hidden' } : { frame: false })),
     webPreferences: {
@@ -626,6 +739,9 @@ function createWindow(): BrowserWindow {
         ...(supportsAutoUpdate() ? [] : ['--sable-disable-auto-update']),
         ...(screenAudioAvailable ? ['--sable-screen-audio'] : []),
         ...(autostartAvailable() ? ['--sable-autostart'] : []),
+        ...(isWayland && app.commandLine.getSwitchValue('ozone-platform') !== 'x11'
+          ? ['--sable-wayland']
+          : []),
       ],
     },
   });
@@ -729,10 +845,15 @@ function createWindow(): BrowserWindow {
     cancelPicks();
     screenAudio.stop();
     callShortcuts.stop();
+    displayAwake.set(false);
+    captureApps.watch(false);
+    window.setProgressBar(-1);
   });
   window.webContents.on('render-process-gone', (_event, details) => {
     screenAudio.stop();
     callShortcuts.stop();
+    displayAwake.set(false);
+    captureApps.watch(false);
     if (details.reason === 'clean-exit' || quitting) return;
     const now = Date.now();
     if (now - lastCrashReload < CRASH_RELOAD_INTERVAL_MS) return;
@@ -772,11 +893,11 @@ ipcMain.handle('sable-screen-audio-start', (event, selection: unknown) => {
 });
 
 ipcMain.handle('sable-screen-audio-stream-start', (event, selection: unknown) => {
-  if (!isAppFrame(event.senderFrame) || !screenAudioAvailable)
+  const frame = event.senderFrame;
+  if (!frame || !isAppFrame(frame) || !screenAudioAvailable)
     throw new Error('screen audio is unavailable');
   return screenAudio.startStream(selection, (data) => {
-    if (!event.sender.isDestroyed() && isAppFrame(event.senderFrame))
-      event.sender.send('sable-screen-audio-frames', data);
+    if (!frame.isDestroyed() && !frame.detached) frame.send('sable-screen-audio-frames', data);
   });
 });
 
@@ -939,6 +1060,7 @@ function registerScreenShare(): void {
 function registerDeepLinks(): void {
   if (isFreedesktop) {
     // Flatpak, deb, rpm and Nix install a desktop entry that declares the schemes.
+    app.commandLine.appendSwitch('enable-transparent-visuals');
     const method = installMethod();
     if (method !== 'appimage' && method !== 'unpacked') return;
     void claimSchemes(join(xdgDataHome(), 'applications'), IDENTIFIER, DEEP_LINK_SCHEMES);
@@ -972,6 +1094,8 @@ if (!app.requestSingleInstanceLock()) {
     quitting = true;
     callShortcuts.stop();
     screenAudio.stop();
+    displayAwake.set(false);
+    captureApps.watch(false);
     if (mainWindow && !mainWindow.isDestroyed()) rememberWindowState(mainWindow);
     persistWindowState();
     desktopTray.destroy();
@@ -1005,12 +1129,14 @@ if (!app.requestSingleInstanceLock()) {
       callShortcuts.releaseAll();
     });
     registerDeepLinks();
+    if (process.platform === 'linux') void clearNotificationIcons(app.getPath('userData'));
     void waitForTrayHost().then(() => {
       trayHostReady = true;
       if (!quitting) updateTray();
     });
     core = startCore();
     protocol.handle(SCHEME, serveApp);
+    protocol.handle(MEDIA_SCHEME, serveMedia);
     enforcePermissions(
       session.defaultSession,
       join(app.getPath('userData'), 'permissions.json'),

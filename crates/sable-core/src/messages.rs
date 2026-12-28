@@ -47,7 +47,7 @@ use crate::protocol::{
 use crate::routing::Route;
 use crate::view::{
     FAMEDLY_FORWARDED, FORWARDED, SABLE_FORWARDED, SPOILER_PROPERTY, SPOILER_REASON_PROPERTY,
-    per_message_profile, standalone_item,
+    media_annotations, per_message_profile, standalone_item,
 };
 use serde_with::{DefaultOnError, VecSkipError, serde_as};
 
@@ -265,8 +265,7 @@ async fn retain_reply_mention(
     else {
         return;
     };
-    // An unavailable reply target must not prevent editing the message.
-    let Ok(reply) = room.load_or_fetch_event(&reply_id, None).await else {
+    let Some(reply) = crate::event_lookup::event(room, &reply_id).await else {
         return;
     };
     let Some(sender) = reply
@@ -476,7 +475,8 @@ impl SignedIn {
         };
         for edit_id in valid_replacements(&event, &replacements).filter_map(TimelineEvent::event_id)
         {
-            room.redact(edit_id, reason, None)
+            room.send_queue()
+                .redact(edit_id.to_owned(), reason)
                 .await
                 .or_failed(self.core(), "redact")?;
         }
@@ -934,6 +934,16 @@ impl SignedIn {
         })
     }
 
+    /// Held until a new event is queued, so sends to a room are queued in the order they were issued.
+    pub(crate) async fn send_order(&self, room_id: &RoomId) -> tokio::sync::OwnedMutexGuard<()> {
+        let lock = {
+            let mut orders = self.state().send_orders.lock();
+            orders.retain(|_, lock| std::sync::Arc::strong_count(lock) > 1);
+            orders.entry(room_id.to_owned()).or_default().clone()
+        };
+        lock.lock_owned().await
+    }
+
     pub(crate) async fn forward_message(
         &self,
         room_id: &OwnedRoomId,
@@ -1102,34 +1112,55 @@ impl SignedIn {
         room_id: &OwnedRoomId,
         event_ids: &[OwnedEventId],
     ) -> Result<Vec<TimelineItemView>, RpcError> {
+        Ok(self.load_event_items(room_id, event_ids).await?.0)
+    }
+
+    pub(crate) async fn load_event_items(
+        &self,
+        room_id: &OwnedRoomId,
+        event_ids: &[OwnedEventId],
+    ) -> Result<(Vec<TimelineItemView>, Vec<OwnedEventId>), RpcError> {
         let room = self.room(room_id)?;
         let push = room.push_context().await.ok().flatten();
         let cached = self.pinned_snapshot(room_id).await;
         let (room, push, cached) = (&room, push.as_ref(), &cached);
         let mut items = Vec::with_capacity(event_ids.len());
+        let mut unreached = Vec::new();
         for chunk in event_ids.chunks(PINNED_FETCH_CONCURRENCY) {
             let loaded = join_all(chunk.iter().map(|event_id| async move {
                 let (event, replacements) = match cached.get(event_id) {
                     Some(hit) => hit.clone(),
-                    None => room
+                    None => match room
                         .load_or_fetch_event_with_relations(
                             event_id,
                             Some(vec![RelationType::Replacement]),
                             None,
                         )
                         .await
-                        .inspect_err(|error| {
+                    {
+                        Ok(loaded) => loaded,
+                        Err(error) => {
                             tracing::debug!(%event_id, "event item unavailable: {error}");
-                        })
-                        .ok()?,
+                            return if crate::media::is_transient(&error) {
+                                Err(event_id.clone())
+                            } else {
+                                Ok(None)
+                            };
+                        }
+                    },
                 };
                 let latest = latest_valid_replacement(&event, &replacements).cloned();
-                standalone_item(self, room, event, latest, push).await
+                Ok(standalone_item(self, room, event, latest, push).await)
             }))
             .await;
-            items.extend(loaded.into_iter().flatten());
+            for item in loaded {
+                match item {
+                    Ok(item) => items.extend(item),
+                    Err(event_id) => unreached.push(event_id),
+                }
+            }
         }
-        Ok(items)
+        Ok((items, unreached))
     }
 
     async fn pinned_snapshot(
@@ -1353,6 +1384,11 @@ async fn publish_encrypted_media(
             }
         }
         object.retain(|_, child| as_encrypted_file(child).is_none());
+        for (sealed, uri) in &plain {
+            if let Some(annotations) = object.remove(sealed.as_str()) {
+                object.insert(uri.to_string(), annotations);
+            }
+        }
     });
     Ok(())
 }
@@ -1677,14 +1713,9 @@ impl Core {
         persona: Option<&PerMessageProfileView>,
         forum_title: Option<String>,
     ) -> Result<(), RpcError> {
-        let (event, replacements) = room
-            .load_or_fetch_event_with_relations(
-                event_id,
-                Some(vec![RelationType::Replacement]),
-                None,
-            )
+        let (event, replacements) = crate::event_lookup::with_edits(room, event_id)
             .await
-            .or_failed(self, "edit_message")?;
+            .ok_or(RpcCode::Unavailable)?;
         let original = raw_content(&event).ok_or(RpcCode::Unsupported)?;
         if [FORWARDED, FAMEDLY_FORWARDED, SABLE_FORWARDED]
             .iter()
@@ -1711,6 +1742,11 @@ impl Core {
         let mut retained = preview_keys(&latest);
         if media_caption {
             retained.extend(spoiler_keys(&original));
+            retained.extend(
+                latest_message(&latest)
+                    .map(media_annotations)
+                    .unwrap_or_default(),
+            );
         }
         self.edit_with_persona(room, &content, persona, forum_title, retained)
             .await

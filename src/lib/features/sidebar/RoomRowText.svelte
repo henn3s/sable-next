@@ -28,6 +28,7 @@
 
   let { name, room, preview = null, peerStatus = null }: Props = $props();
 
+  const SENDER_MARKER = '\uFFFC';
   let emotesShown = $derived(mediaPreviewSettings.shownIn(room));
 </script>
 
@@ -36,19 +37,26 @@
   {#if preview}
     <span class="room-topic">
       {#if preview.sender}
-        <strong class="room-preview-sender"
-          >{i18n.t('nav.previewSender', { name: preview.sender })}</strong
-        >
-      {/if}<bdi
-        ><PreviewSegments
+        {const [before, after] = $derived(
+          i18n.t('nav.previewSender', { name: SENDER_MARKER }).split(SENDER_MARKER)
+        )}
+        <strong class="room-preview-sender">{before}<bdi>{preview.sender}</bdi>{after}</strong>
+      {/if}<bdi>
+        <PreviewSegments
           segments={previewSegments(preview.text, emotesShown ? preview.emotes : [])}
-        /></bdi
-      >
+        />
+      </bdi>
     </span>
-  {:else if room?.is_direct && room.topic && preferences.showDmTopics}
-    <span class="room-topic"><bdi>{room.topic}</bdi></span>
+  {:else if room?.is_direct && room.topic_preview && preferences.showDmTopics}
+    <Tooltip label={room.topic_preview}>
+      {#snippet trigger({ props })}
+        <span {...props} class="room-topic"><bdi>{room.topic_preview}</bdi></span>
+      {/snippet}
+    </Tooltip>
   {:else if peerStatus}
-    {@const peerStatusLabel = [peerStatus.emoji, peerStatus.text].filter(Boolean).join(' ')}
+    {const peerStatusLabel = $derived(
+      [peerStatus.emoji, peerStatus.text].filter(Boolean).join(' ')
+    )}
     <Tooltip label={peerStatusLabel}>
       {#snippet trigger({ props })}
         <span {...props} class="room-topic">

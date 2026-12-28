@@ -1,5 +1,6 @@
 <script lang="ts">
   import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
+  import LazyModule from '#lib/ui/LazyModule.svelte';
   import { onDestroy, onMount, tick, type Snippet, untrack } from 'svelte';
   import { on } from 'svelte/events';
   import { page } from '$app/state';
@@ -40,19 +41,25 @@
     backToRoomList,
     contextSearchPath,
     createRoomPath,
+    revealRoomListOnBack,
     trackRouteFocus,
   } from '#lib/features/room/room-navigation.js';
   import { MESSAGE_SEARCH_FIELD_ID } from '#lib/features/search/message-search.svelte.js';
   import { InviteActions } from '#lib/rooms/invites.svelte.js';
   import { dismissedInvites } from '#lib/rooms/dismissed-invites.svelte.js';
   import { presenceSharing } from '#lib/rooms/presence-sharing.svelte.js';
-  import { presenceOverride } from '#lib/rooms/presence-override.svelte.js';
+  import {
+    presenceOverride,
+    PublishedStatus,
+    statusEdits,
+  } from '#lib/rooms/presence-override.svelte.js';
   import { dmSpaces } from '#lib/rooms/dm-spaces.svelte.js';
   import { spaceNotifications } from '#lib/rooms/space-notifications.svelte.js';
   import { profileOverrides } from '#lib/profile/profile-overrides.svelte.js';
   import { supporter } from '#lib/supporter/supporter.svelte.js';
   import { PresenceStore, providePresenceStore } from '#lib/rooms/presence.svelte.js';
   import { afterNavigate, goto, onNavigate } from '$app/navigation';
+  import { uploadProgress } from '#lib/platform/upload-progress.js';
   import { tabTransition } from '#lib/ui/tab-transition.js';
   import { afterOverlayPops } from '#lib/platform/overlay-back.svelte.js';
   import { resolve } from '$app/paths';
@@ -63,7 +70,7 @@
   import { resetUrlPreviews } from '#lib/features/room/media/link-preview-cache.js';
   import { rememberAfterLogin } from '#lib/auth/after-login.js';
   import { hasPendingSetup } from '#lib/features/auth/setup/setup-record.js';
-  import { readText } from '#lib/platform/local-json.js';
+  import { readText, writeText } from '#lib/platform/local-json.js';
   import { watchSearchPeers } from '#lib/search/search-peer.js';
   import { runtimeConfig } from '#lib/config/runtime-config.js';
   import {
@@ -82,7 +89,10 @@
   import { watchNetworkConditions } from '#lib/platform/network-conditions.js';
   import { isNativeMobile } from '#lib/platform/os.js';
   import { setUnreadBadge } from '#lib/platform/badge.js';
-  import { keepStorage } from '#lib/platform/persistent-storage.js';
+  import { holdDisplayAwake } from '#lib/platform/display-awake.js';
+  import { setShellMenu, watchShellActions } from '#lib/platform/shell-actions.js';
+  import type { ShellAction, ShellMenuEntry } from '#lib/platform/shell-action-types.js';
+  import { keepStorage, storageDegradation } from '#lib/platform/persistent-storage.js';
   import { electronBridge, type ScreenShareCandidate } from '#lib/platform/electron.js';
   import { type FaviconState, faviconState, setFavicon } from '#lib/ui/favicon.js';
   import { faviconUrl } from '#lib/deployment/brand.js';
@@ -119,6 +129,7 @@
     selectNotificationAccount,
     performNotificationAction,
   } from '#lib/features/notifications/native-actions.js';
+  import { syncDesktopNotificationSound } from '#lib/features/notifications/desktop-sound.svelte.js';
   import { trackNotificationOpening } from '#lib/features/notifications/notification-opening.svelte.js';
   import {
     NotificationCenter,
@@ -131,6 +142,8 @@
     type SystemAnswer,
   } from '#lib/features/call/incoming-calls.svelte.js';
   import { CallSession, provideCallSession } from '#lib/features/call/call-session.svelte.js';
+  import { redact } from '#lib/privacy/redact.js';
+  import { streamerMode, watchCaptureApps } from '#lib/privacy/streamer-mode.svelte.js';
   import { SystemCalls } from '#lib/features/call/system-calls.svelte.js';
   import {
     effectiveVolume,
@@ -193,6 +206,9 @@
   $effect(() => {
     roomList.setOptions(roomListOptions());
   });
+  $effect(() => {
+    uploadProgress.report(core.uploads ?? { loaded: 0, total: 0, failed: false });
+  });
   const spaceSidebar = new SpaceSidebar();
   provideSpaceSidebar(spaceSidebar);
   const openRoomSearch = new OpenRoomSearch();
@@ -217,10 +233,23 @@
   });
   provideCallSession(callSession);
   onMount(() => registerDesktopCallShortcuts(callSession));
+  onMount(syncDesktopNotificationSound);
+  $effect(() => {
+    streamerMode.setCallShare(
+      callSession.transport.connection === 'connected' && callSession.transport.screenShareEnabled
+    );
+  });
+  $effect(() => {
+    if (preferences.streamerModeAuto) return watchCaptureApps();
+  });
   $effect(() => {
     if (!callSession.active) return;
     setKeepScreenOn(true);
-    return () => setKeepScreenOn(false);
+    const releaseDisplay = holdDisplayAwake();
+    return () => {
+      setKeepScreenOn(false);
+      releaseDisplay();
+    };
   });
   $effect(() => {
     void callSession.setPictureInPicture(callSession.pictureInPicture);
@@ -392,6 +421,48 @@
   const appLayout = new AppLayout();
   onNavigate((navigation) => tabTransition(navigation, !appLayout.current));
 
+  let accountSwitching = $state(false);
+  onMount(() => {
+    void runtimeConfig().then((config) => {
+      accountSwitching = !config.disableAccountSwitcher;
+    });
+  });
+
+  function runShellAction(action: ShellAction): void {
+    if (action.kind === 'search') {
+      paletteState.open = true;
+    } else if (action.kind === 'settings') {
+      if (appLayout.current) showSettingsOver(defaultSettingsSection());
+      else void goto(resolve('/(app)/settings'));
+    } else if (accountSwitching && action.accountId !== core.session?.account_id) {
+      core
+        .switchAccount(action.accountId)
+        .then(() => goto(resolve('/(app)/rooms')))
+        .catch((cause: unknown) => {
+          console.warn('[sable nav] switching account failed', cause);
+          toasts.error(i18n.t('nav.switchAccountFailed'));
+        });
+    }
+  }
+  onMount(() => watchShellActions(runShellAction));
+  $effect(() => {
+    const entries: ShellMenuEntry[] = [
+      { kind: 'settings', label: i18n.t('shortcuts.openSettings') },
+      { kind: 'search', label: i18n.t('shortcuts.paletteTitle') },
+    ];
+    if (accountSwitching) {
+      for (const account of core.accounts) {
+        if (account.account_id === core.session?.account_id || entries.length >= 8) continue;
+        entries.push({
+          kind: 'account',
+          accountId: account.account_id,
+          label: i18n.t('nav.switchToAccount', { account: redact(account.user_id) }),
+        });
+      }
+    }
+    setShellMenu(entries);
+  });
+
   let wasSignedIn = false;
 
   $effect(() => {
@@ -531,6 +602,8 @@
       pathname: () => page.url.pathname,
       homePath: resolve('/(app)/rooms'),
       goHome: () => void goto(resolve('/(app)/rooms'), { replace: true }),
+      goUp: revealRoomListOnBack,
+      staysOpen: () => callSession.active,
     })
   );
 
@@ -554,12 +627,19 @@
     void core.accountRevision;
     if (core.status !== 'ready') return;
 
+    const showsNames = streamerMode.notifications === 'show';
+    const showsContent = preferences.notificationContent && showsNames;
+    const alertsEnabled =
+      preferences.systemNotifications && streamerMode.notifications !== 'suppress';
+    const playsSounds = preferences.notificationSounds && !streamerMode.mutesSounds;
+
     void core.rpc.notifications
       .setOptions({
-        enabled: preferences.systemNotifications,
-        content: preferences.notificationContent,
+        enabled: alertsEnabled,
+        names: showsNames,
+        content: showsContent,
         encrypted_content: preferences.notificationEncryptedContent,
-        sounds: preferences.notificationSounds,
+        sounds: playsSounds,
         notify_once: preferences.notifyOnce,
         in_app_banners: preferences.inAppBanners,
       })
@@ -568,10 +648,11 @@
       });
 
     void setNativeNotificationPolicy({
-      enabled: preferences.systemNotifications,
-      content: preferences.notificationContent,
-      encryptedContent: preferences.notificationContent && preferences.notificationEncryptedContent,
-      sounds: preferences.notificationSounds,
+      enabled: alertsEnabled,
+      names: showsNames,
+      content: showsContent,
+      encryptedContent: showsContent && preferences.notificationEncryptedContent,
+      sounds: playsSounds,
       notifyOnce: preferences.notifyOnce,
       clearOnRead: preferences.clearNotificationsOnRead,
       privateReceipts: readReceiptIsPrivate(),
@@ -583,7 +664,9 @@
     });
 
     void putPushContentPolicy({
-      content: preferences.notificationContent,
+      enabled: alertsEnabled,
+      names: showsNames,
+      content: showsContent,
       encryptedContent: preferences.notificationEncryptedContent,
       notifyOnce: preferences.notifyOnce,
       clearOnRead: preferences.clearNotificationsOnRead,
@@ -669,6 +752,7 @@
     });
   });
 
+  const publishedStatus = new PublishedStatus();
   $effect(() => {
     void core.accountRevision;
     if (core.status !== 'ready') return;
@@ -679,9 +763,20 @@
     const presence = preferences.sendPresence ? picked : 'offline';
     const away = presence === 'online' && (!active || idle);
     const status = preferences.sendPresence && message ? message : null;
+    const edits = statusEdits.count;
+    const accountId = core.session?.account_id ?? '';
+    const sharing = preferences.sendPresence;
+    const keep = sharing && publishedStatus.keepsServerMessage(accountId);
     const timer = setTimeout(() => {
       void core.rpc.account
-        .setPresence({ presence: away ? 'unavailable' : presence, status_message: status })
+        .setPresence({
+          presence: away ? 'unavailable' : presence,
+          status_message: status,
+          keep_status_message: keep,
+        })
+        .then(() => {
+          publishedStatus.published(accountId, sharing, edits);
+        })
         .catch((error: unknown) => {
           console.debug('[sable presence] presence not sent', error);
         });
@@ -777,6 +872,21 @@
 
   $effect(() => {
     if (core.status === 'ready') void keepStorage();
+  });
+
+  $effect(() => {
+    if (core.status !== 'ready') return;
+    void storageDegradation().then((degradation) => {
+      if (degradation === null) return;
+      const key = `sable.storage-notice.${degradation}`;
+      if (readText(key) !== null) return;
+      writeText(key, '1');
+      toasts.info(
+        degradation === 'low-space'
+          ? i18n.t('errors.storageLowSpace')
+          : i18n.t('errors.storageNotPersistent')
+      );
+    });
   });
 
   $effect(() => {
@@ -1158,7 +1268,7 @@
 
   const gotoWithComposerFocus = trackRouteFocus();
 
-  function jumpToRoom(roomId: string, focusComposer = false): void {
+  function jumpToRoom(roomId: string): void {
     const path = restoredRoomPath(
       roomList.rooms,
       roomId,
@@ -1166,11 +1276,7 @@
       preferences.showHome,
       (spaceId) => roomList.section(spaceId)?.descendants ?? []
     );
-    if (focusComposer) void gotoWithComposerFocus(path);
-    else {
-      // eslint-disable-next-line svelte/no-navigation-without-resolve -- restoredRoomPath() resolves the route itself
-      void goto(path);
-    }
+    void gotoWithComposerFocus(path);
   }
 
   $effect(() => {
@@ -1204,6 +1310,9 @@
             // eslint-disable-next-line svelte/no-navigation-without-resolve -- createRoomPath() resolves the route itself
             void goto(createRoomPath(roomList.rooms, space, canAddChildren));
           });
+        },
+        'app.toggleStreamerMode': () => {
+          streamerMode.toggle();
         },
         'app.showShortcuts': () => {
           shortcutsHelpState.open = true;
@@ -1245,11 +1354,11 @@
         },
         'navigation.previousRoom': () => {
           const target = roomAtOffset(openRoomId, -1);
-          if (target) jumpToRoom(target, true);
+          if (target) jumpToRoom(target);
         },
         'navigation.nextRoom': () => {
           const target = roomAtOffset(openRoomId, 1);
-          if (target) jumpToRoom(target, true);
+          if (target) jumpToRoom(target);
         },
         'navigation.previousSpace': () => {
           switchSpace(-1);
@@ -1367,75 +1476,88 @@
     </AppShell>
     <MediaViewerHost />
     {#if preferences.callScreenPreview && callSession.active && callSession.views === 0 && callSession.rooms.length > 0}
-      {#await import('#lib/features/call/ScreenSharePreview.svelte') then { default: ScreenSharePreview }}
-        <ScreenSharePreview
-          session={callSession}
-          onReturn={() => {
-            if (callSession.roomId !== null) {
-              // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
-              void goto(roomSectionPath(roomList.rooms, callSession.roomId));
-            }
-          }}
-        />
-      {/await}
+      <LazyModule load={() => import('#lib/features/call/ScreenSharePreview.svelte')}>
+        {#snippet children({ default: ScreenSharePreview })}
+          <ScreenSharePreview
+            session={callSession}
+            onReturn={() => {
+              if (callSession.roomId !== null) {
+                // eslint-disable-next-line svelte/no-navigation-without-resolve -- roomSectionPath() resolves the route itself
+                void goto(roomSectionPath(roomList.rooms, callSession.roomId));
+              }
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if callSession.rooms.length > 0}
-      {#await import('#lib/features/call/CallAudio.svelte') then { default: CallAudio }}
-        {#each callSession.rooms as entry (entry.backendId)}
-          <CallAudio
-            room={entry.room}
-            telemetry={callSession.telemetry}
+      <LazyModule load={() => import('#lib/features/call/CallAudio.svelte')}>
+        {#snippet children({ default: CallAudio })}
+          {#each callSession.rooms as entry (entry.backendId)}
+            <CallAudio
+              room={entry.room}
+              telemetry={callSession.telemetry}
+              deafened={callSession.deafened}
+              volumeOf={callVolumeOf}
+            />
+          {/each}
+        {/snippet}
+      </LazyModule>
+    {:else if callSession.mediaReady}
+      <LazyModule load={() => import('#lib/features/call/NativeCallAudio.svelte')}>
+        {#snippet children({ default: NativeCallAudio })}
+          <NativeCallAudio
+            participants={callSession.transport.participants}
             deafened={callSession.deafened}
             volumeOf={callVolumeOf}
+            setVolume={(identity, volume, screen) =>
+              callSession.setParticipantVolume(identity, volume, screen)}
           />
-        {/each}
-      {/await}
-    {:else if callSession.mediaReady}
-      {#await import('#lib/features/call/NativeCallAudio.svelte') then { default: NativeCallAudio }}
-        <NativeCallAudio
-          participants={callSession.transport.participants}
-          deafened={callSession.deafened}
-          volumeOf={callVolumeOf}
-          setVolume={(identity, volume, screen) =>
-            callSession.setParticipantVolume(identity, volume, screen)}
-        />
-      {/await}
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if screenSharePick}
-      {@const pick = screenSharePick}
-      {#await import('#lib/features/call/ScreenSharePickerDialog.svelte') then { default: ScreenSharePickerDialog }}
-        <ScreenSharePickerDialog
-          sources={pick.sources}
-          onShare={(id) => {
-            pick.settle(id);
-          }}
-          onCancel={() => {
-            pick.settle(null);
-          }}
-        />
-      {/await}
+      {const pick = $derived(screenSharePick)}
+      <LazyModule load={() => import('#lib/features/call/ScreenSharePickerDialog.svelte')}>
+        {#snippet children({ default: ScreenSharePickerDialog })}
+          <ScreenSharePickerDialog
+            sources={pick.sources}
+            onShare={(id) => {
+              pick.settle(id);
+            }}
+            onCancel={() => {
+              pick.settle(null);
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if callSession.pendingSwitch && callSession.roomId !== null}
-      {#await import('#lib/features/call/CallSwitchDialog.svelte') then { default: CallSwitchDialog }}
-        <CallSwitchDialog
-          roomName={roomList.byId(callSession.roomId)?.name ?? callSession.roomId}
-          onConfirm={(always) => void callSession.confirmSwitch(always)}
-          onCancel={() => {
-            callSession.pendingSwitch = null;
-          }}
-        />
-      {/await}
+      {const roomId = $derived(callSession.roomId)}
+      <LazyModule load={() => import('#lib/features/call/CallSwitchDialog.svelte')}>
+        {#snippet children({ default: CallSwitchDialog })}
+          <CallSwitchDialog
+            roomName={roomList.byId(roomId)?.name ?? roomId}
+            onConfirm={(always) => void callSession.confirmSwitch(always)}
+            onCancel={() => {
+              callSession.pendingSwitch = null;
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     {#if callSession.choosingScreenAudio}
-      {#await import('#lib/features/call/ScreenShareAudioDialog.svelte') then { default: ScreenShareAudioDialog }}
-        <ScreenShareAudioDialog
-          device={callSession.sharesDeviceAudio}
-          onShare={(choice) => void callSession.shareScreenWith(choice)}
-          onCancel={() => {
-            callSession.choosingScreenAudio = false;
-          }}
-        />
-      {/await}
+      <LazyModule load={() => import('#lib/features/call/ScreenShareAudioDialog.svelte')}>
+        {#snippet children({ default: ScreenShareAudioDialog })}
+          <ScreenShareAudioDialog
+            device={callSession.sharesDeviceAudio}
+            onShare={(choice) => void callSession.shareScreenWith(choice)}
+            onCancel={() => {
+              callSession.choosingScreenAudio = false;
+            }}
+          />
+        {/snippet}
+      </LazyModule>
     {/if}
     <IncomingCallDialog
       call={incoming}

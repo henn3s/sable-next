@@ -643,6 +643,7 @@ body {
 html,
 body {
   height: 100%;
+  text-size-adjust: 100%;
 }
 
 .remove-blur {
@@ -746,7 +747,7 @@ code {
 }
 
 :root[data-blur-media='on'] .privacy-media:hover,
-:root[data-blur-media='on'] .privacy-media:focus-within,
+:root[data-blur-media='on'] .privacy-media:is(:focus-visible, :has(:focus-visible)),
 :root[data-blur-avatars='on'] .avatar-root:hover,
 :root[data-blur-emotes='on'] img[data-mx-emoticon]:hover,
 :root[data-blur-emotes='on'] .reaction-image:hover {
@@ -914,6 +915,16 @@ label[for],
 /* Phone tabs are peers, so the page fades through rather than sliding; the bar stays still. */
 ::view-transition-group(root) {
   animation: none;
+}
+
+/* WebKit restarts the bar's selection slide when the root snapshot ends, so the bar is shown live. */
+::view-transition-group(tab-bar),
+::view-transition-new(tab-bar) {
+  animation: none;
+}
+
+::view-transition-old(tab-bar) {
+  display: none;
 }
 
 ::view-transition-old(tab-page) {

@@ -23,6 +23,7 @@
   import { stateEventText } from './state-event-text';
 
   interface Props {
+    labelId: string;
     reply: ReplyView;
     target: TimelineItemView | null;
     sender: string | null;
@@ -33,8 +34,17 @@
     onJumpToEvent?: (eventId: string) => void;
   }
 
-  let { reply, target, sender, persona, profile, currentUserId, members, onJumpToEvent }: Props =
-    $props();
+  let {
+    labelId,
+    reply,
+    target,
+    sender,
+    persona,
+    profile,
+    currentUserId,
+    members,
+    onJumpToEvent,
+  }: Props = $props();
 
   const senderColors = useSenderColors();
   const roomMedia = hasRoomMediaPreviews() ? useRoomMediaPreviews() : null;
@@ -74,10 +84,11 @@
 </script>
 
 {#snippet copy()}
-  <span class="reply-copy"
-    ><SenderName displayName={name} {colors} nameClass="reply-name" compact />
-    <span class="reply-body" dir="auto"><PreviewSegments {segments} /></span></span
-  >
+  <span hidden id={labelId}>{i18n.t('timeline.summaryReplyingTo', { name: nameBase })}</span>
+  <span class="reply-copy">
+    <SenderName displayName={name} {colors} nameClass="reply-name" compact />
+    <span class="reply-body" dir="auto"><PreviewSegments {segments} /></span>
+  </span>
 {/snippet}
 
 {#if preferences.replyPreviewStyle === 'connected'}
@@ -155,7 +166,7 @@
 
   .reply-compact .reply-body,
   .reply-connected .reply-body {
-    filter: brightness(var(--opacity-p300));
+    color: color-mix(in srgb, currentcolor calc(var(--opacity-p300) * 100%), transparent);
   }
 
   .reply-connected {
@@ -233,7 +244,7 @@
   }
 
   .reply-preview:is(:hover, :focus-visible) .reply-body {
-    filter: brightness(var(--opacity-p500));
+    color: color-mix(in srgb, currentcolor calc(var(--opacity-p500) * 100%), transparent);
   }
 
   .reply-expanded:is(:hover, :focus-visible) {

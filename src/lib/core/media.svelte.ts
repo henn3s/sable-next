@@ -8,7 +8,7 @@ import { playsAsGif } from '#lib/model/model.js';
 import { animatedImage } from '#lib/ui/media-url.js';
 import { withResolvedMime } from '#lib/platform/files.js';
 import { formatByteSize } from '#lib/ui/byte-size.js';
-import { CoreError, type Transport } from '../../transport';
+import { CoreError, type MediaUrl, type Transport } from '../../transport';
 import type { OutgoingMentions } from './api/messages.svelte.js';
 
 export type SendAttachmentOptions = {
@@ -20,12 +20,23 @@ export type SendAttachmentOptions = {
   threadRoot?: string | null;
   persona?: PerMessageProfileView | null;
   spoiler?: boolean;
+  alt?: string;
   /** Unset lets the core decide from the file. */
   gif?: boolean;
 };
 
-export type SendGalleryOptions = Omit<SendAttachmentOptions, 'spoiler' | 'gif'> & {
+export type ScheduleAttachmentOptions = Pick<
+  SendAttachmentOptions,
+  'inReplyTo' | 'silentReply' | 'threadRoot' | 'persona' | 'spoiler' | 'alt' | 'gif'
+>;
+
+export type ScheduledAttachment = Pick<SendAttachmentOptions, 'spoiler' | 'alt' | 'gif'> & {
+  file: File;
+};
+
+export type SendGalleryOptions = Omit<SendAttachmentOptions, 'spoiler' | 'alt' | 'gif'> & {
   spoilers?: readonly boolean[];
+  alts?: readonly (string | undefined)[];
   gifs?: readonly (boolean | undefined)[];
 };
 
@@ -51,7 +62,7 @@ export function createMedia(transport: () => Transport) {
 
   async function validateAttachments(files: readonly File[]): Promise<void> {
     const upload_size = await rpc.messages.mediaConfig().then((config) => config.upload_size);
-    if (files.some((file) => file.size > upload_size)) {
+    if (upload_size !== null && files.some((file) => file.size > upload_size)) {
       throw new Error(`Attachment exceeds the ${formatByteSize(upload_size)} limit`);
     }
   }
@@ -61,9 +72,7 @@ export function createMedia(transport: () => Transport) {
       roomId: string,
       picked: File,
       dueTs: number,
-      spoiler = false,
-      persona: PerMessageProfileView | null = null,
-      gif?: boolean
+      options: ScheduleAttachmentOptions = {}
     ): Promise<string> {
       const file = withResolvedMime(picked);
       await validateAttachments([file]);
@@ -85,14 +94,18 @@ export function createMedia(transport: () => Transport) {
           ...(measured.info ?? UNMEASURED),
           animated: animatedImage(file.type, bytes),
           gif:
-            gif ??
+            options.gif ??
             (file.type.startsWith('video/')
               ? playsAsGif(bytes, measured.info?.duration_ms ?? null)
               : null),
         },
-        spoiler,
-        persona: $state.snapshot(persona),
+        spoiler: options.spoiler ?? false,
+        alt: options.alt ?? null,
+        persona: $state.snapshot(options.persona ?? null),
         delay_ms: Math.max(0, dueTs - Date.now()),
+        in_reply_to: options.inReplyTo ?? null,
+        silent_reply: options.silentReply ?? false,
+        thread_root: options.threadRoot ?? null,
       });
     },
 
@@ -121,6 +134,7 @@ export function createMedia(transport: () => Transport) {
         threadRoot: options.threadRoot ?? null,
         persona: $state.snapshot(options.persona ?? null),
         spoiler: options.spoiler ?? false,
+        alt: options.alt ?? null,
       });
     },
 
@@ -141,6 +155,7 @@ export function createMedia(transport: () => Transport) {
             info: withGif(measured.info, options.gifs?.[index]),
             thumbnail: measured.thumbnail,
             spoiler: options.spoilers?.[index] ?? false,
+            alt: options.alts?.[index] ?? null,
           };
         })
       );
@@ -165,6 +180,16 @@ export function createMedia(transport: () => Transport) {
       background = false
     ): Promise<Uint8Array<ArrayBuffer>> {
       return transport().fetchMedia(source, width, height, background);
+    },
+
+    /** Null where the shell cannot serve media by URL. */
+    mediaUrl(
+      source: string,
+      width: number,
+      height: number,
+      mime?: string
+    ): Promise<MediaUrl> | null {
+      return transport().mediaUrl?.(source, width, height, mime) ?? null;
     },
 
     forgetMedia(source: string): Promise<void> {

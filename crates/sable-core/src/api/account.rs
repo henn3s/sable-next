@@ -53,7 +53,6 @@ domain! {
     search_user_directory,
     dismissed_invites,
     set_invite_dismissed,
-    thread_sidebar,
     set_thread_pin,
     set_thread_dismissed,
     bookmarks,
@@ -627,10 +626,7 @@ fn with_ignored_user(
     user_id: &str,
     ignore: bool,
 ) -> Option<serde_json::Value> {
-    let mut content = match current {
-        Some(serde_json::Value::Object(content)) => content,
-        _ => serde_json::Map::new(),
-    };
+    let mut content = crate::lenient::object(current);
     let users = content
         .entry("ignored_users")
         .or_insert_with(|| serde_json::json!({}));
@@ -683,6 +679,8 @@ pub struct SetPresenceParams {
     pub presence: PresenceView,
     #[serde(default)]
     pub status_message: Option<String>,
+    #[serde(default)]
+    pub keep_status_message: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -710,7 +708,7 @@ impl Handler for SetPresenceParams {
 
         let session = core.signed_in()?;
         let client = session.client();
-        session.publish_presence(self.status_message)
+        session.publish_presence(self.status_message, self.keep_status_message)
             .await
             .or_failed(session.core(), "set_presence")?;
 
@@ -1141,18 +1139,6 @@ impl SessionHandler for SetPresenceOverrideParams {
 
     async fn run(self, session: &SignedIn) -> Result<PresenceOverrideView, RpcError> {
         session.set_presence_override(&self.presence_override).await
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[cfg_attr(feature = "typegen", derive(specta::Type), specta(inline))]
-pub struct ThreadSidebarParams {}
-
-impl SessionHandler for ThreadSidebarParams {
-    type Ok = ThreadSidebarView;
-
-    async fn run(self, session: &SignedIn) -> Result<ThreadSidebarView, RpcError> {
-        session.thread_sidebar().await
     }
 }
 

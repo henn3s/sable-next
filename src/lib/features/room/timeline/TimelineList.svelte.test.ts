@@ -14,6 +14,7 @@ import { Bookmarks } from '#lib/rooms/bookmarks.svelte.js';
 import { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
 import { toasts } from '#lib/ui/toasts.svelte.js';
 
+import { resetAllBindings, unbind } from '#lib/ui/shortcuts/bindings.svelte.js';
 import { TimelineWindow, rememberTimelineView } from '#lib/timeline/timeline-window.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { TIMELINE_LAYOUT } from './timeline-layout';
@@ -51,6 +52,10 @@ import TimelineListHarness from './TimelineListHarness.test.svelte';
 import { core } from '#lib/core/__mocks__/context.js';
 import { page, resetPage } from '#lib/test-support/app-state.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
+
+function fakeTimers(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+}
 
 let animationFrames: FrameRequestCallback[];
 
@@ -111,7 +116,7 @@ function timeline(): RoomTimeline {
 
 async function finishWheelGesture(element?: HTMLElement): Promise<void> {
   element?.dispatchEvent(new Event('scrollend'));
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
 }
 
@@ -298,10 +303,97 @@ test('announces new arrivals separately from virtualized history', async () => {
   expect(announcement()).toBe('');
   roomTimeline.items = [...roomTimeline.items, item('new')];
   await runAnimationFrames();
-  expect(announcement()).toBe('Alice: new');
+  await vi.waitFor(() => {
+    expect(announcement()).toBe('Alice: new');
+  });
   roomTimeline.items = [...roomTimeline.items, { ...item('own'), is_own: true }];
   await runAnimationFrames();
   expect(announcement()).toBe('Alice: new');
+});
+
+test('announces each failed send once, but not one from before the room opened', async () => {
+  fakeTimers();
+  const failed = {
+    status: 'failed',
+    error: 'Refused',
+    recoverable: false,
+    blocked: null,
+  } as const;
+  const sending = { status: 'sending', progress: null } as const;
+  const echo = (id: string, timestamp: number) => ({
+    ...item(id, id, { timestamp }),
+    event_id: null,
+    transaction_id: id,
+    is_own: true,
+  });
+  const old = { ...echo('old', 0), send_state: failed };
+  const fresh = echo('new', Date.now() + 1000);
+  const roomTimeline = timeline();
+  roomTimeline.mode = { kind: 'unread', eventId: '$initial' };
+  roomTimeline.items = [item('initial')];
+  roomTimeline.backwardPagination = 'end';
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: async () => {},
+      },
+    },
+  });
+  viewport();
+  const spoken: string[] = [];
+  const region = document.querySelector('[data-send-failure-announcements]');
+  const show = async (items: TimelineItemView[]) => {
+    roomTimeline.items = items;
+    await runAnimationFrames();
+    await vi.advanceTimersByTimeAsync(200);
+    const text = region?.textContent.trim();
+    if (text) spoken.push(text);
+    return text;
+  };
+  await runAnimationFrames();
+
+  roomTimeline.mode = { kind: 'live' };
+  expect(await show([item('initial'), old])).toBe('');
+  expect(await show([item('initial'), old, { ...fresh, send_state: sending }])).toBe('');
+
+  roomTimeline.items = [item('initial'), old, { ...fresh, send_state: failed }];
+  await runAnimationFrames();
+  await show([item('initial'), item('reply'), old, { ...fresh, send_state: failed }]);
+  expect(spoken).toEqual(['Failed to send']);
+  expect(document.querySelector('[data-timeline-announcements]')?.textContent.trim()).toBe(
+    'Alice: reply'
+  );
+
+  const changes = vi.fn();
+  const observer = new MutationObserver(changes);
+  observer.observe(region as Element, { childList: true, characterData: true, subtree: true });
+  onTestFinished(() => {
+    observer.disconnect();
+  });
+  await show([
+    item('initial'),
+    item('reply'),
+    item('later'),
+    old,
+    { ...fresh, send_state: failed },
+  ]);
+  expect(changes).not.toHaveBeenCalled();
+
+  await show([item('initial'), item('reply'), item('later'), { ...old, send_state: sending }]);
+  await show([item('initial'), item('reply'), item('later'), old]);
+  expect(changes).toHaveBeenCalled();
+
+  changes.mockClear();
+  Object.assign(core, { accountLocked: true });
+  onTestFinished(() => {
+    Object.assign(core, { accountLocked: false });
+  });
+  const locked = { ...failed, recoverable: true };
+  await show([item('initial'), old, { ...echo('locked', Date.now()), send_state: locked }]);
+  expect(changes).toHaveBeenCalled();
 });
 
 test('a permalink whose context does not fill the viewport paginates on its own', async () => {
@@ -1024,6 +1116,7 @@ test('does not retry an unavailable notification', async () => {
 });
 
 test('a notification whose event is not loaded opens its context and lands on it', async () => {
+  fakeTimers();
   const jumps = vi.spyOn(TimelineWindow.prototype, 'jumpTo');
   const landed = vi.fn();
   const read = vi.fn().mockResolvedValue(undefined);
@@ -1058,11 +1151,12 @@ test('a notification whose event is not loaded opens its context and lands on it
   expect(jumps).toHaveBeenCalledWith(expect.stringContaining('elsewhere'), 'center');
   expect(landed).toHaveBeenCalledTimes(1);
   expect(document.querySelector('.message.highlighted')?.textContent).toContain('elsewhere');
-  await new Promise((resolve) => setTimeout(resolve, 550));
+  await vi.advanceTimersByTimeAsync(550);
   expect(read).not.toHaveBeenCalled();
 });
 
 test('a notification context stays put at its forward end until the reader jumps to latest', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = [readMarker('marker'), item('latest')];
   const resume = vi.fn(() => {
@@ -1093,14 +1187,16 @@ test('a notification context stays put at its forward end until the reader jumps
   await flushed();
   await runAnimationFrames();
   expect(document.querySelector('.message.highlighted')?.textContent).toContain('elsewhere');
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await vi.advanceTimersByTimeAsync(50);
   expect(resume).not.toHaveBeenCalled();
 
-  await userEvent.click(screen.getByRole('button', { name: 'Jump to latest' }));
+  screen.getByRole('button', { name: 'Jump to latest' }).click();
+  await flushed();
   expect(resume).toHaveBeenCalledTimes(1);
 });
 
 test('a notification context loaded up to the newest message marks the room read', async () => {
+  fakeTimers();
   const read = vi.fn().mockResolvedValue(undefined);
   const roomTimeline = timeline();
   roomTimeline.items = [readMarker('marker'), item('latest')];
@@ -1126,7 +1222,7 @@ test('a notification context loaded up to the newest message marks the room read
   viewport();
   await flushed();
   await runAnimationFrames();
-  await new Promise((resolve) => setTimeout(resolve, 550));
+  await vi.advanceTimersByTimeAsync(550);
 
   expect(read).toHaveBeenCalledWith('$after', true);
 });
@@ -1242,6 +1338,7 @@ test('leaves follow mode for a scroll it did not write, whatever produced it', a
 });
 
 test('requests one history page until the viewport leaves the top threshold', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = Array.from({ length: 20 }, (_, index) => item(String(index)));
   roomTimeline.mode = { kind: 'live' };
@@ -1278,6 +1375,7 @@ test('requests one history page until the viewport leaves the top threshold', as
 });
 
 test('requests history from upward input when already at the top', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = Array.from({ length: 20 }, (_, index) => item(String(index)));
   const history = vi.fn(() => Promise.resolve(false));
@@ -1346,6 +1444,7 @@ test('requests history before an upward wheel gesture settles', async () => {
 });
 
 test('a fresh upward input requests the next settled history page', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = Array.from({ length: 20 }, (_, index) => item(String(index)));
   const history = vi.fn(() => Promise.resolve(false));
@@ -1640,6 +1739,7 @@ test('a render that swaps the media column leaves its width to the observer', as
 });
 
 test('a backward pagination keeps its loading pill between pages, then fades it away', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   const { element } = await mountLive(roomTimeline);
@@ -1667,12 +1767,12 @@ test('a backward pagination keeps its loading pill between pages, then fades it 
   expect(element.scrollTop).toBe(beforeScroll);
 
   roomTimeline.backwardPagination = 'loading';
-  await new Promise((resolve) => setTimeout(resolve, TIMELINE_LAYOUT.historyLoadingLinger));
+  await vi.advanceTimersByTimeAsync(TIMELINE_LAYOUT.historyLoadingLinger);
   await flushed();
   expect(document.querySelector('.history-loading')).not.toBeNull();
 
   roomTimeline.backwardPagination = 'idle';
-  await new Promise((resolve) => setTimeout(resolve, TIMELINE_LAYOUT.historyLoadingLinger + 50));
+  await vi.advanceTimersByTimeAsync(TIMELINE_LAYOUT.historyLoadingLinger + 50);
   await flushed();
   await runAnimationFrames();
   expect(document.querySelector('.history-loading')?.hasAttribute('inert')).toBe(true);
@@ -1738,6 +1838,7 @@ test('shows the jump control once the reader is a page behind the latest message
 });
 
 test('follows an own echo appended while the reader is still near latest', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   const { element, end, setScrollHeight } = await mountLive(roomTimeline);
@@ -1746,7 +1847,7 @@ test('follows an own echo appended while the reader is still near latest', async
   expect(followingLive()).toBe(false);
 
   touch(element, 'touchend', 170);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
 
   const ownEcho = {
@@ -1767,6 +1868,7 @@ test('follows an own echo appended while the reader is still near latest', async
 });
 
 test('follows an own message sent in a thread while the reader is near latest', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   const { element, end, setScrollHeight } = await mountLive(roomTimeline);
@@ -1785,13 +1887,14 @@ test('follows an own message sent in a thread while the reader is near latest', 
 });
 
 test('follows an own message that arrives already sent while the reader is near latest', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   const { element, end, setScrollHeight } = await mountLive(roomTimeline);
 
   await dragTo(element, end, end - 30);
   touch(element, 'touchend', 170);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
   expect(followingLive()).toBe(false);
 
@@ -1809,6 +1912,7 @@ test('follows an own message that arrives already sent while the reader is near 
 });
 
 test('with jump on send turned on, a message sent from this device jumps to it', async () => {
+  fakeTimers();
   setPreference('jumpToLatestOnSend', true);
   onTestFinished(() => {
     setPreference('jumpToLatestOnSend', false);
@@ -1819,7 +1923,7 @@ test('with jump on send turned on, a message sent from this device jumps to it',
 
   await dragTo(element, end, end - 900);
   touch(element, 'touchend', 170);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
   expect(followingLive()).toBe(false);
 
@@ -1835,6 +1939,7 @@ test('with jump on send turned on, a message sent from this device jumps to it',
 });
 
 test('with jump on send turned on, a message sent from another device keeps the reader in place', async () => {
+  fakeTimers();
   setPreference('jumpToLatestOnSend', true);
   onTestFinished(() => {
     setPreference('jumpToLatestOnSend', false);
@@ -1845,7 +1950,7 @@ test('with jump on send turned on, a message sent from another device keeps the 
 
   await dragTo(element, end, end - 900);
   touch(element, 'touchend', 170);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
 
   roomTimeline.items = [
@@ -1866,13 +1971,14 @@ function focusComposer(): void {
 }
 
 test('focusing the composer near latest follows the latest message', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   const { element, end } = await mountLive(roomTimeline);
 
   await dragTo(element, end, end - 30);
   touch(element, 'touchend', 170);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
   expect(followingLive()).toBe(false);
 
@@ -1885,13 +1991,14 @@ test('focusing the composer near latest follows the latest message', async () =>
 });
 
 test('focusing the composer leaves a reader past the band where they are', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   const { element, end } = await mountLive(roomTimeline);
 
   await dragTo(element, end, end - 900);
   touch(element, 'touchend', 170);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
 
   focusComposer();
@@ -1931,6 +2038,7 @@ test('page up and page down in the composer page the timeline instead of the app
 });
 
 test('leaves a reader deep in history where they are when they send', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   const { element, end, setScrollHeight } = await mountLive(roomTimeline);
@@ -1939,7 +2047,7 @@ test('leaves a reader deep in history where they are when they send', async () =
   expect(followingLive()).toBe(false);
 
   touch(element, 'touchend', 170);
-  await new Promise((resolve) => setTimeout(resolve, 160));
+  await vi.advanceTimersByTimeAsync(160);
   await flushed();
 
   roomTimeline.items = [
@@ -1960,6 +2068,7 @@ test('leaves a reader deep in history where they are when they send', async () =
 });
 
 test('returning to a room restores how far up the reader was', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = liveItems(20);
   onTestFinished(() => {
@@ -2111,30 +2220,6 @@ test('a scrollbar drag leaves follow mode like any other reading back', async ()
   await flushed();
 
   expect(followingLive()).toBe(false);
-});
-
-test('a hidden-only opening page stops after a few attempts until new items arrive', async () => {
-  const roomTimeline = timeline();
-  roomTimeline.items = [hiddenItem('renamed')];
-  const history = vi.fn(() => Promise.resolve(history.mock.calls.length >= 25));
-  render(TimelineListHarness, {
-    props: {
-      list: {
-        timeline: roomTimeline,
-        onRequestHistory: history,
-        onRequestFuture: () => Promise.resolve(true),
-        onRead: async () => {},
-      },
-    },
-  });
-
-  viewport();
-  await flushed();
-  for (let round = 0; round < 30; round += 1) {
-    await runAnimationFrames();
-  }
-
-  expect(history).toHaveBeenCalledTimes(MAX_EMPTY_REFILLS);
 });
 
 test('a window of hidden events keeps the skeleton rather than the filtered notice', async () => {
@@ -2515,6 +2600,7 @@ test('the read marker waits for the latest message or for the reader to leave', 
 test.each(['focused', 'unfocused', 'hidden'] as const)(
   'with open-at-unread off the %s room sends a receipt for the latest message and keeps the read marker',
   async (activity) => {
+    fakeTimers();
     setPreference('openRoomsAtUnread', false);
     const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(activity !== 'unfocused');
     const visible = vi
@@ -2540,7 +2626,7 @@ test.each(['focused', 'unfocused', 'hidden'] as const)(
     await runAnimationFrames();
 
     if (activity !== 'focused') {
-      await new Promise((resolve) => setTimeout(resolve, 550));
+      await vi.advanceTimersByTimeAsync(550);
       expect(read).not.toHaveBeenCalled();
       focused.mockReturnValue(true);
       visible.mockReturnValue('visible');
@@ -2559,9 +2645,11 @@ test.each(['focused', 'unfocused', 'hidden'] as const)(
     );
 
     roomTimeline.items = [item('read'), ...unread, readMarker('moved')];
-    await rerender({ list: { ...list, hasUnread: false } });
+    void rerender({ list: { ...list, hasUnread: false } });
+    await flushed();
     await runAnimationFrames();
-    await userEvent.click(screen.getByRole('button', { name: 'Jump to unread' }));
+    screen.getByRole('button', { name: 'Jump to unread' }).click();
+    await flushed();
     await runAnimationFrames();
 
     expect(jumps).toHaveBeenCalledWith(
@@ -2761,6 +2849,7 @@ test('a failed return to live offers a translated retry', async () => {
 });
 
 test('a notification below unread keeps the bar and blocks receipts until jumping back', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = [
     item('read'),
@@ -2783,12 +2872,13 @@ test('a notification below unread keeps the bar and blocks receipts until jumpin
   unreadViewport();
   await flushed();
   await runAnimationFrames();
-  await new Promise((resolve) => setTimeout(resolve, 550));
+  await vi.advanceTimersByTimeAsync(550);
   expect(read).not.toHaveBeenCalled();
   const jump = screen.getByRole('button', { name: 'Jump to unread' });
   expect(jump).toHaveTextContent('12 new messages');
   const jumps = vi.spyOn(TimelineWindow.prototype, 'jumpTo');
-  await userEvent.click(jump);
+  jump.click();
+  await flushed();
   await runAnimationFrames();
   expect(jumps).toHaveBeenCalledWith(
     expect.stringContaining('new-0'),
@@ -2803,6 +2893,7 @@ test('a notification below unread keeps the bar and blocks receipts until jumpin
 });
 
 test('a notification below unread sends the receipt once the reader reaches the latest message', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.items = [
     item('read'),
@@ -2825,7 +2916,7 @@ test('a notification below unread sends the receipt once the reader reaches the 
   const element = unreadViewport();
   await flushed();
   await runAnimationFrames();
-  await new Promise((resolve) => setTimeout(resolve, 550));
+  await vi.advanceTimersByTimeAsync(550);
   expect(read).not.toHaveBeenCalled();
 
   element.scrollTop = element.scrollHeight - element.clientHeight;
@@ -2977,6 +3068,30 @@ test('Escape jumps to the latest message and marks the room read', async () => {
   expect(mark).toHaveBeenCalledOnce();
 });
 
+test('Escape leaves the room unread once its shortcut is removed', async () => {
+  unbind('room.markRead');
+  onTestFinished(resetAllBindings);
+  const roomTimeline = timeline();
+  roomTimeline.items = [readMarker('marker'), item('new')];
+  const mark = vi.fn().mockResolvedValue(undefined);
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        hasUnread: true,
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: async () => {},
+        onMarkRead: mark,
+      },
+    },
+  });
+  await flushed();
+  await userEvent.keyboard('{Escape}');
+  await flushed();
+  expect(mark).not.toHaveBeenCalled();
+});
+
 test('Escape removes the unread marker once the room is already read', async () => {
   const roomTimeline = timeline();
   roomTimeline.items = [
@@ -3097,6 +3212,7 @@ test('switching into a notification snapshot preserves the timeline attachment d
 test.each(['wheel', 'touch', 'keyboard'] as const)(
   'a failed newer page can be retried with %s while already at the snapshot edge',
   async (input) => {
+    fakeTimers();
     const roomTimeline = timeline();
     roomTimeline.mode = { kind: 'focused', eventId: '$notification' };
     roomTimeline.items = [item('older'), item('notification')];
@@ -3140,6 +3256,7 @@ test.each(['wheel', 'touch', 'keyboard'] as const)(
 );
 
 test('a parked newer page can resume on a wheel gesture without needing scroll movement', async () => {
+  fakeTimers();
   const roomTimeline = timeline();
   roomTimeline.mode = { kind: 'focused', eventId: '$notification' };
   roomTimeline.items = [item('older'), item('notification')];
@@ -3219,6 +3336,7 @@ test.each(['scrolling', 'settled'])(
 );
 
 async function readsUnder(state: App.PageState): Promise<ReturnType<typeof vi.fn>> {
+  fakeTimers();
   Object.assign(page.state, state);
   const roomTimeline = timeline();
   roomTimeline.items = [item('latest')];
@@ -3236,7 +3354,7 @@ async function readsUnder(state: App.PageState): Promise<ReturnType<typeof vi.fn
   viewport();
   await flushed();
   await runAnimationFrames();
-  await new Promise((resolve) => setTimeout(resolve, 700));
+  await vi.advanceTimersByTimeAsync(700);
   return read;
 }
 
@@ -3328,6 +3446,83 @@ test('the feed is one tab stop and arrows, Home and End move between messages', 
   expect(document.activeElement).toBe(articles[0]);
   await userEvent.keyboard('{End}');
   expect(document.activeElement).toBe(articles[4]);
+});
+
+test('arrows reach the unread line, and focus moves to the first unread message when it goes', async () => {
+  const roomTimeline = timeline();
+  roomTimeline.items = [item('read'), readMarker('marker'), item('new-1'), item('new-2')];
+  const list = {
+    timeline: roomTimeline,
+    hasUnread: true,
+    onRequestHistory: () => Promise.resolve(true),
+    onRequestFuture: () => Promise.resolve(true),
+    onRead: async () => {},
+    onMarkRead: () => Promise.resolve(),
+  };
+  const { rerender } = render(TimelineListHarness, { props: { list } });
+  unreadViewport();
+  await flushed();
+  await runAnimationFrames();
+  const rows = document.querySelectorAll<HTMLElement>('article.message');
+  rows[0].focus();
+
+  await userEvent.keyboard('{ArrowDown}');
+  expect(document.activeElement).toHaveAccessibleName('2 new messages');
+
+  await rerender({ list: { ...list, hasUnread: false } });
+  await flushed();
+  await userEvent.keyboard('{Escape}');
+  await vi.waitFor(() => {
+    expect(document.querySelector('.unread')).not.toBeInTheDocument();
+  });
+  expect(rows[1]).toHaveFocus();
+});
+
+test('arrows reach call events and grouped joins and leaves', async () => {
+  const membership = (id: string, name: string, change: 'joined' | 'left') =>
+    withRowFields({
+      ...item(id),
+      content: {
+        kind: 'membership',
+        change,
+        user_id: `@${name.toLowerCase()}:example.org`,
+        display_name: name,
+        reason: null,
+      },
+    });
+  const roomTimeline = timeline();
+  roomTimeline.items = [
+    item('before'),
+    membership('left', 'Bob', 'left'),
+    membership('joined', 'Carol', 'joined'),
+    withRowFields({ ...item('call'), content: { kind: 'call_invite' } }),
+  ];
+  render(TimelineListHarness, {
+    props: {
+      list: {
+        timeline: roomTimeline,
+        onRequestHistory: () => Promise.resolve(true),
+        onRequestFuture: () => Promise.resolve(true),
+        onRead: async () => {},
+        callbacks: { onSenderProfile: () => {} },
+      },
+    },
+  });
+  const element = viewport();
+  await runAnimationFrames();
+  element.querySelector<HTMLElement>('article.message')?.focus();
+
+  await userEvent.keyboard('{ArrowDown}');
+  const group = document.activeElement;
+  expect(group).toHaveAccessibleName(/Bob left.*Carol joined/);
+
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('button', { name: 'Show 2 events' })).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  expect(group).toHaveFocus();
+
+  await userEvent.keyboard('{ArrowDown}');
+  expect(document.activeElement).toHaveAccessibleName(/sent a call invitation/);
 });
 
 test('Enter moves into a message and Escape returns to it', async () => {

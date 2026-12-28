@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { ThemeFileMetadata } from '#lib/settings/theme-file.js';
 
@@ -37,6 +37,10 @@ const entries = [
   entry('theme', 'Day'),
   entry('tweak', 'Round corners', { tags: ['shape'] }),
 ];
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const all = { query: '', kind: 'all', highContrast: false } as const;
 
@@ -88,5 +92,4 @@ test('the remote catalogue is disabled without network requests', async () => {
   resetCatalog();
   await loadCatalog(() => {});
   expect(fetch).not.toHaveBeenCalled();
-  vi.unstubAllGlobals();
 });

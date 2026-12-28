@@ -10,6 +10,7 @@
   import { joinRoom, knockRoom } from '#lib/core/api/rooms.js';
   import { i18n } from '#lib/i18n.js';
   import { isCoreError } from '#src/transport';
+  import { redact } from '#lib/privacy/redact.js';
   import { bannedMessage } from '#lib/rooms/join-errors.js';
   import { joinVia, roomSectionPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -34,6 +35,7 @@
   import SealQuestionIcon from 'phosphor-svelte/lib/SealQuestionIcon';
   import SealCheckIcon from 'phosphor-svelte/lib/SealCheckIcon';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
+  import CopyValue from '#lib/ui/primitives/CopyValue.svelte';
 
   interface Props {
     roomId: string;
@@ -50,6 +52,7 @@
 
   let preview = $state<RoomPreviewView | null>(null);
   let failed = $state(false);
+  let detailsOpen = $state(false);
   let busy = $state(false);
   let sentKnock = $state(false);
   let withdrew = $state(false);
@@ -58,6 +61,9 @@
   const reasonId = $props.id();
 
   let title = $derived(preview?.name ?? roomId);
+  let clickedAlias = $derived(
+    roomId.startsWith('#') && roomId !== preview?.canonical_alias ? roomId : null
+  );
   let localServer = $derived(core.session ? serverNameOf(core.session.user_id) : null);
 
   $effect(() => {
@@ -206,14 +212,17 @@
             {#snippet failedFallback()}
               <CircleDashedIcon />
             {/snippet}
-            <Avatar
-              color={failed ? 'var(--crit-main)' : undefined}
-              id={roomId}
-              src={preview?.avatar_url}
-              name={title}
-              size="large"
-              children={failed ? failedFallback : undefined}
-            />
+            <span class="room-avatar">
+              <Avatar
+                color={failed ? 'var(--crit-main)' : undefined}
+                id={roomId}
+                src={preview?.avatar_url}
+                name={title}
+                openable={true}
+                size="large"
+                children={failed ? failedFallback : undefined}
+              />
+            </span>
           </div>
           {#if !failed}
             <span class="join-title-icon" aria-hidden="true">
@@ -223,9 +232,12 @@
               />
             </span>
           {/if}
-          <h1 class="join-title" class:failed>
+          <h1 class={['join-title', { failed }]}>
             {title}
           </h1>
+          {#if preview?.room_kind === 'forum'}
+            <p class="join-kind">{i18n.t('forum.experimentalLabel')}</p>
+          {/if}
           {#if preview?.num_joined_members != null}
             <div class="join-members-icon">
               <UserIcon />
@@ -238,7 +250,7 @@
             <div class="join-address-icon">
               <LinkSimpleIcon />
             </div>
-            <p class="join-address">{preview.canonical_alias}</p>
+            <p class="join-address">{redact(preview.canonical_alias)}</p>
           {/if}
           {#if invited}
             <div class="join-invite-icon">
@@ -273,6 +285,39 @@
           <div class="join-topic" {@attach scrollHint}>
             <FormattedBody html={preview.topic_html ?? topicToHtml(preview.topic)} />
           </div>
+        {/if}
+        {#if preview}
+          <details class="details" bind:open={detailsOpen}>
+            <summary>{i18n.t('join.details')}</summary>
+            {#if detailsOpen}<dl>
+                <dt>{i18n.t('join.detailsRoomId')}</dt>
+                <dd><CopyValue value={preview.room_id} /></dd>
+                {#if clickedAlias}
+                  <dt>{i18n.t('join.detailsClickedAlias')}</dt>
+                  <dd><CopyValue value={clickedAlias} /></dd>
+                {/if}
+                {#if preview.canonical_alias}
+                  <dt>{i18n.t('join.detailsCanonicalAlias')}</dt>
+                  <dd><CopyValue value={preview.canonical_alias} /></dd>
+                {/if}
+                {#if preview.encrypted != null}
+                  <dt>{i18n.t('join.detailsEncryption')}</dt>
+                  <dd>
+                    {i18n.t(
+                      preview.encrypted ? 'join.detailsEncrypted' : 'join.detailsNotEncrypted'
+                    )}
+                  </dd>
+                {/if}
+                {#if preview.join_rule !== 'unknown'}
+                  <dt>{i18n.t('join.detailsJoinRule')}</dt>
+                  <dd class="join-rule">{i18n.t(`room.joinRule.${preview.join_rule}`)}</dd>
+                {/if}
+                {#if preview.room_version}
+                  <dt>{i18n.t('join.detailsRoomVersion')}</dt>
+                  <dd>{preview.room_version}</dd>
+                {/if}
+              </dl>{/if}
+          </details>
         {/if}
         {#if failedAction}
           <p role="alert" style:color="var(--crit-main)">
@@ -404,6 +449,7 @@
     display: grid;
     grid-template-areas:
       'avatar . title-icon . title'
+      'avatar . . . kind'
       'avatar . members-icon . members'
       'avatar . address-icon . address'
       'avatar . invite-icon . invite'
@@ -465,6 +511,10 @@
 
   .join-title.failed {
     word-break: break-all;
+  }
+
+  .join-kind {
+    grid-area: kind;
   }
 
   .join-members-icon {
@@ -556,6 +606,36 @@
     text-align: start;
   }
 
+  .details {
+    font-size: var(--font-size-small);
+
+    summary {
+      color: var(--surface-var-on-container);
+      cursor: pointer;
+      width: fit-content;
+    }
+
+    dl {
+      display: grid;
+      gap: var(--space-100) var(--space-300);
+      grid-template-columns: max-content minmax(0, 1fr);
+      margin: var(--space-200) 0 0;
+    }
+
+    dt {
+      color: var(--surface-var-on-container);
+    }
+
+    dd {
+      margin: 0;
+      min-width: 0;
+    }
+
+    .join-rule::first-letter {
+      text-transform: uppercase;
+    }
+  }
+
   .action {
     & > :global(button) {
       width: 100%;
@@ -582,5 +662,9 @@
       height: var(--size-x100);
       width: var(--size-x100);
     }
+  }
+
+  .room-avatar {
+    display: inline-flex;
   }
 </style>

@@ -8,6 +8,16 @@ let desktopMembersPreferred = readText(membersStorageKey) !== 'false';
 function preferDesktopMembers(open: boolean): void {
   desktopMembersPreferred = open;
   writeText(membersStorageKey, String(open));
+  writeText(threadsStorageKey, String(!open));
+}
+
+const threadsStorageKey = 'sable-threads-open';
+let desktopThreadsPreferred = readText(threadsStorageKey) === 'true';
+
+function preferDesktopThreads(open: boolean): void {
+  desktopThreadsPreferred = open;
+  writeText(threadsStorageKey, String(open));
+  writeText(membersStorageKey, String(!open));
 }
 
 export type SidePanel =
@@ -21,7 +31,9 @@ export type SidePanel =
 
 export class RoomPanels {
   threadRootId = $state<string | null>(null);
-  side = $state<SidePanel | null>(desktopMembersPreferred ? 'desktopMembers' : null);
+  side = $state<SidePanel | null>(
+    desktopMembersPreferred ? 'desktopMembers' : desktopThreadsPreferred ? 'threads' : null
+  );
   swapped = $state(false);
 
   #show(panel: SidePanel | null): void {
@@ -37,7 +49,9 @@ export class RoomPanels {
   #home(closing: SidePanel): SidePanel | null {
     return closing !== 'desktopMembers' && closing !== 'members' && desktopMembersPreferred
       ? 'desktopMembers'
-      : null;
+      : closing !== 'threads' && desktopThreadsPreferred
+        ? 'threads'
+        : null;
   }
 
   get threadsOpen(): boolean {
@@ -90,10 +104,15 @@ export class RoomPanels {
   }
 
   /** Called from a room-change effect, which must not come to depend on the open panel. */
-  reset(): void {
+  reset(desktop = false): void {
     this.threadRootId = null;
     const side = untrack(() => this.side);
-    if (side !== 'members' && side !== 'desktopMembers' && side !== 'widgets') {
+    if (
+      side === 'attachments' ||
+      side === 'notifications' ||
+      side === 'search' ||
+      (side === 'threads' && (!desktop || !desktopThreadsPreferred))
+    ) {
       untrack(() => {
         this.#show(null);
       });
@@ -106,8 +125,9 @@ export class RoomPanels {
     if (this.side !== 'desktopMembers') this.side = null;
   }
 
-  closeThread(): void {
+  closeThread(desktop: boolean): void {
     this.threadRootId = null;
+    if (desktop && desktopThreadsPreferred) this.side = 'threads';
     if (this.side === null) this.#show(this.#home('threads'));
   }
 
@@ -120,8 +140,14 @@ export class RoomPanels {
     return open;
   }
 
-  toggleThreads(): void {
-    this.#toggle('threads');
+  toggleThreads(desktop: boolean): void {
+    const open = this.#toggle('threads');
+    if (desktop) preferDesktopThreads(open);
+  }
+
+  closeThreads(desktop: boolean): void {
+    this.#set('threads', false);
+    if (desktop) preferDesktopThreads(false);
   }
 
   toggleAttachments(): void {
@@ -143,6 +169,7 @@ export class RoomPanels {
   toggleMembers(desktop: boolean): boolean {
     const open = this.#toggle(desktop ? 'desktopMembers' : 'members');
     if (desktop) preferDesktopMembers(open);
+    if (desktop && open) preferDesktopThreads(false);
     return open;
   }
 

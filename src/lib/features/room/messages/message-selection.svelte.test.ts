@@ -26,6 +26,7 @@ function imageMsg(id: string, caption: string | null): TimelineItemView {
     ...timelineItem(id, caption ?? ''),
     content: {
       kind: 'image',
+      edited: false,
       filename: 'pic.png',
       caption,
       html: null,
@@ -38,6 +39,7 @@ function imageMsg(id: string, caption: string | null): TimelineItemView {
       blurhash: null,
       thumbnail: null,
       spoiler: null,
+      alt: null,
       animated: null,
     },
   });

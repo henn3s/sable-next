@@ -8,12 +8,29 @@
   import { reportTarget } from '#lib/deployment/links.js';
   import { reportProblem } from '#lib/features/feedback/report-problem.svelte.js';
   import { i18n } from '#lib/i18n.js';
+  import { useCoreClient } from '#lib/core/context.js';
+  import { resetAppData } from '#lib/core/reset-app-data.js';
+  import { electronBridge } from '#lib/platform/electron.js';
   import Button from '#lib/ui/primitives/Button.svelte';
+  import ConfirmDialog from '#lib/ui/primitives/ConfirmDialog.svelte';
   import TextArea from '#lib/ui/primitives/TextArea.svelte';
 
   let details = $state('');
   let detailsSent = $state(false);
   let copied = $state(false);
+  let confirmingReset = $state(false);
+  let recovering = $state(false);
+  let recoveryFailed = $state(false);
+
+  function coreClient() {
+    try {
+      return useCoreClient();
+    } catch {
+      return undefined;
+    }
+  }
+
+  const core = coreClient();
 
   let crash = $derived(page.error?.stack !== undefined || page.error?.eventId !== undefined);
   let eventId = $derived(page.error?.eventId);
@@ -33,6 +50,30 @@
     } catch (failure) {
       console.debug('[sable] clipboard unavailable', failure);
     }
+  }
+
+  async function recover(action: () => Promise<void>): Promise<void> {
+    recovering = true;
+    recoveryFailed = false;
+    try {
+      await action();
+      window.location.reload();
+    } catch (failure) {
+      console.warn('[sable] recovery from the error page failed', failure);
+      recovering = false;
+      recoveryFailed = true;
+      confirmingReset = false;
+    }
+  }
+
+  async function clearCache(): Promise<void> {
+    if (!core) return;
+    await core.resetCaches();
+    await electronBridge()?.clearWebCaches();
+  }
+
+  async function resetData(): Promise<void> {
+    if (core) await resetAppData(core);
   }
 
   async function reportCrash(): Promise<void> {
@@ -82,12 +123,34 @@
         {/if}
       {/if}
 
-      {#if reportTarget()}
-        <Button size="medium" onclick={reportCrash}>{i18n.t('errors.reportIssue')}</Button>
+      <div class="actions">
+        {#if reportTarget()}
+          <Button size="medium" onclick={reportCrash}>{i18n.t('errors.reportIssue')}</Button>
+        {/if}
+        <Button size="medium" onclick={copyError}>
+          {copied ? i18n.t('common.copied') : i18n.t('common.copy')}
+        </Button>
+
+        {#if core}
+          <Button size="medium" loading={recovering} onclick={() => void recover(clearCache)}>
+            {i18n.t('errors.clearCache')}
+          </Button>
+          <Button
+            size="medium"
+            variant="danger"
+            disabled={recovering}
+            onclick={() => {
+              confirmingReset = true;
+            }}
+          >
+            {i18n.t('errors.resetData')}
+          </Button>
+        {/if}
+      </div>
+
+      {#if recoveryFailed}
+        <p class="crash-note" role="alert">{i18n.t('errors.resetDataFailed')}</p>
       {/if}
-      <Button size="medium" onclick={copyError}>
-        {copied ? i18n.t('common.copied') : i18n.t('common.copy')}
-      </Button>
 
       {#if page.error?.stack}
         <details class="stack">
@@ -97,10 +160,20 @@
       {/if}
     {/if}
 
-    <Button class="error-reload" size="medium" onclick={reloadApp}>{i18n.t('common.reload')}</Button
-    >
+    <Button class="error-reload" variant="primary" size="medium" onclick={reloadApp}>
+      {i18n.t('common.reload')}
+    </Button>
   </div>
 </main>
+
+<ConfirmDialog
+  bind:open={confirmingReset}
+  title={i18n.t('errors.resetDataTitle')}
+  description={i18n.t('errors.resetDataDescription')}
+  confirmLabel={i18n.t('errors.resetData')}
+  busy={recovering}
+  onConfirm={() => void recover(resetData)}
+/>
 
 <style>
   .error-page {
@@ -137,6 +210,13 @@
     font-size: var(--font-size-heading);
     line-height: var(--line-height-heading);
     margin: 0;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-200);
+    justify-content: center;
   }
 
   .crash-note {

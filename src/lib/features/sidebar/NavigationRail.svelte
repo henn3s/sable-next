@@ -10,7 +10,8 @@
   import { page } from '$app/state';
   import { i18n } from '#lib/i18n.js';
   import { isPlainClick } from '#lib/ui/plain-click.js';
-  import { isRoomSwitch } from '#lib/features/room/room-navigation.js';
+  import { goToPage, isRoomSwitch } from '#lib/features/room/room-navigation.js';
+  import { DOUBLE_TAP_MS } from '#lib/ui/double-tap.js';
   import { isBridgedSpace } from '#lib/rooms/bridged-spaces.svelte.js';
   import { findRoomByPathId, roomPathParam, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { addUnread } from '#lib/rooms/spaces.js';
@@ -496,8 +497,17 @@
     if (!mobile) return provideRail({ destinations: railDestinations, navigate: navigateTo });
   });
 
+  let lastTap: { href: string; time: number } | null = null;
+
   function navigate(item: RailItem, event: MouseEvent): void {
     const href = item.navigateHref ?? item.href;
+    const repeated = lastTap?.href === item.href && event.timeStamp - lastTap.time <= DOUBLE_TAP_MS;
+    lastTap = repeated ? null : { href: item.href, time: event.timeStamp };
+    if (repeated && href !== item.href && isPlainClick(event)) {
+      event.preventDefault();
+      goToPage(href);
+      return;
+    }
     if (onNavigate) {
       onNavigate(href);
       return;
@@ -605,8 +615,9 @@
   {:else if item.group && item.group.length > 0}
     <GroupAvatar members={item.group} --group-avatar-size="var(--avatar-size-400)" />
   {:else}
-    {@const avatar =
-      item.space && item.roomId ? spacesById.get(item.roomId)?.display_avatar_url : item.avatar}
+    {const avatar = $derived(
+      item.space && item.roomId ? spacesById.get(item.roomId)?.display_avatar_url : item.avatar
+    )}
     <Avatar
       class="space-initial"
       id={item.roomId ?? null}
@@ -623,7 +634,7 @@
     )}
   {/if}
   {#if item.space && item.roomId}
-    {@const bridge = spaceBridge(item.roomId)}
+    {const bridge = $derived(spaceBridge(item.roomId))}
     {#if bridge}<BridgeBadge {bridge} />{/if}
   {/if}
   {#if item.space && item.roomId ? callSpaces.has(item.roomId) : item.inCall}
@@ -634,7 +645,7 @@
 {/snippet}
 
 {#snippet itemLink(item: RailItem, props: Record<string, unknown>, level: number)}
-  {@const active = isActive(item)}
+  {const active = $derived(isActive(item))}
   <a
     {...props}
     role="treeitem"
@@ -668,7 +679,7 @@
   {#if mobile}
     {@render itemLink(item, {}, level)}
   {:else}
-    {@const label = i18n.t(item.label)}
+    {const label = $derived(i18n.t(item.label))}
     {#snippet trigger({ props }: { props: Record<string, unknown> })}
       {@render itemLink(item, props, level)}
     {/snippet}
@@ -688,9 +699,9 @@
     onclick={openCreateMenu}
   >
     <span class="nav-tab-hit-area" aria-hidden="true"></span>
-    <span class="icon" aria-hidden="true"
-      ><PlusIcon weight={createOpen ? 'fill' : 'regular'} /></span
-    >
+    <span class="icon" aria-hidden="true">
+      <PlusIcon weight={createOpen ? 'fill' : 'regular'} />
+    </span>
   </button>
 {/snippet}
 
@@ -731,11 +742,13 @@
 {/snippet}
 
 {#snippet spaceSlot(item: SpaceRailItem, folderId?: string)}
-  {@const ref = stableRef({
-    kind: 'space',
-    room_id: item.roomId,
-    folder_id: folderId ?? null,
-  })}
+  {const ref = $derived(
+    stableRef({
+      kind: 'space',
+      room_id: item.roomId,
+      folder_id: folderId ?? null,
+    })
+  )}
   {#if folderId === undefined}
     <div
       class="rail-menu-anchor"
@@ -801,7 +814,7 @@
 {/snippet}
 
 {#snippet closedFolder(folder: SidebarFolder)}
-  {@const ref = stableRef({ kind: 'folder', folder_id: folder.id })}
+  {const ref = $derived(stableRef({ kind: 'folder', folder_id: folder.id }))}
   <div
     class={[
       'rail-slot',
@@ -827,7 +840,7 @@
     {#if mobile}
       {@render folderButton(folder, {})}
     {:else}
-      {@const label = folderLabel(folder)}
+      {const label = $derived(folderLabel(folder))}
       {#snippet trigger({ props: triggerProps }: { props: Record<string, unknown> })}
         {@render folderButton(folder, triggerProps)}
       {/snippet}
@@ -837,7 +850,7 @@
 {/snippet}
 
 {#snippet openFolder(folder: SidebarFolder)}
-  {@const ref = stableRef({ kind: 'folder', folder_id: folder.id })}
+  {const ref = $derived(stableRef({ kind: 'folder', folder_id: folder.id }))}
   <div
     class={[
       'folder-open',
@@ -880,6 +893,7 @@
 
 <nav
   class="rail"
+  data-sable="space-rail"
   aria-label={i18n.t('nav.navigation')}
   oncontextmenu={mouseContextMenu(openDisplayMenu)}
 >
@@ -971,7 +985,7 @@
 <RailCreateMenu bind:open={createOpen} anchor={createAnchor} onNavigate={navigateTo} />
 
 {#if sectionMenu}
-  {@const menu = sectionMenu}
+  {const menu = $derived(sectionMenu)}
   <RailSectionMenu
     bind:open={sectionOpen}
     anchor={sectionAnchor}
@@ -997,45 +1011,47 @@
 {/if}
 
 {#if contextSpace}
-  <RoomOptionsMenu
-    room={contextSpace}
-    anchor={contextAnchor}
-    align="start"
-    side="right"
-    bind:open={contextOpen}
-    onSettings={(room: RoomListItemView) => {
-      settingsRoomId = room.room_id;
-    }}
-    onLeave={(room: RoomListItemView) => {
-      leaveRoomId = room.room_id;
-    }}
-    onMoveUp={mobile && contextIndex > 0
-      ? () => {
-          moveContextSpace('up');
-        }
-      : undefined}
-    onMoveDown={mobile && contextIndex !== -1 && contextIndex < entries.length - 1
-      ? () => {
-          moveContextSpace('down');
-        }
-      : undefined}
-    onChangeIcon={onChangeSpaceIcon
-      ? () => {
-          if (contextSpace) onChangeSpaceIcon(contextSpace.room_id);
-        }
-      : undefined}
-    onRemoveFromFolder={contextFolderId !== null
-      ? () => {
-          if (contextSpace && contextFolderId !== null)
-            onRemoveFromFolder?.(contextSpace.room_id, contextFolderId);
-        }
-      : undefined}
-    onUnpin={onUnpin && pinnedSpaceIds.has(contextSpace.room_id)
-      ? () => {
-          if (contextSpace) onUnpin(contextSpace.room_id);
-        }
-      : undefined}
-  />
+  {#key contextSpace.room_id}
+    <RoomOptionsMenu
+      room={contextSpace}
+      anchor={contextAnchor}
+      align="start"
+      side="right"
+      bind:open={contextOpen}
+      onSettings={(room: RoomListItemView) => {
+        settingsRoomId = room.room_id;
+      }}
+      onLeave={(room: RoomListItemView) => {
+        leaveRoomId = room.room_id;
+      }}
+      onMoveUp={mobile && contextIndex > 0
+        ? () => {
+            moveContextSpace('up');
+          }
+        : undefined}
+      onMoveDown={mobile && contextIndex !== -1 && contextIndex < entries.length - 1
+        ? () => {
+            moveContextSpace('down');
+          }
+        : undefined}
+      onChangeIcon={onChangeSpaceIcon
+        ? () => {
+            if (contextSpace) onChangeSpaceIcon(contextSpace.room_id);
+          }
+        : undefined}
+      onRemoveFromFolder={contextFolderId !== null
+        ? () => {
+            if (contextSpace && contextFolderId !== null)
+              onRemoveFromFolder?.(contextSpace.room_id, contextFolderId);
+          }
+        : undefined}
+      onUnpin={onUnpin && pinnedSpaceIds.has(contextSpace.room_id)
+        ? () => {
+            if (contextSpace) onUnpin(contextSpace.room_id);
+          }
+        : undefined}
+    />
+  {/key}
 {/if}
 
 {#if settingsRoom}

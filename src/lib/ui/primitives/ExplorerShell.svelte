@@ -112,9 +112,10 @@
         <div class="list-frame">
           <div class="list" role="group" aria-label={label} {@attach scrollHint}>
             {#each groups as group (group.id)}
-              {@const open =
+              {const open = $derived(
                 toggled.get(group.id) ??
-                (!startCollapsed || filtering || group.items.some((item) => item.id === selected))}
+                  (!startCollapsed || filtering || group.items.some((item) => item.id === selected))
+              )}
               <section>
                 <h4 class="group">
                   <button
@@ -124,9 +125,9 @@
                     onclick={() => toggled.set(group.id, !open)}
                   >
                     <span class="group-label">{group.label}</span>
-                    <span class={['caret', { closed: !open }]} aria-hidden="true"
-                      ><CaretDownIcon /></span
-                    >
+                    <span class={['caret', { closed: !open }]} aria-hidden="true">
+                      <CaretDownIcon />
+                    </span>
                   </button>
                 </h4>
                 {#if open}

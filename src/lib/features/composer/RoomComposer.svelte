@@ -6,6 +6,7 @@
   import { cubicOut } from 'svelte/easing';
   import { MediaQuery } from 'svelte/reactivity';
   import { slide } from 'svelte/transition';
+  import ConfirmDialog from '#lib/ui/primitives/ConfirmDialog.svelte';
   import { MOTION_MS, motionMs } from '#lib/ui/motion.js';
   import type {
     ImageUsageView,
@@ -20,7 +21,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
 
   import type { OutgoingMentions } from '#lib/core/client.svelte.js';
-  import type { SendAttachmentOptions } from '#lib/core/media.svelte.js';
+  import type { ScheduledAttachment, SendAttachmentOptions } from '#lib/core/media.svelte.js';
   import type { SendGalleryOptions } from '#lib/core/media.svelte.js';
   import { useCoreClient } from '#lib/core/context.js';
   import type { ConversationSendResult } from '#lib/features/room/conversation/conversation.svelte.js';
@@ -34,8 +35,6 @@
   import { capturesFromCamera, pickFiles, withResolvedMime } from '#lib/platform/files.js';
   import { isAndroid } from '#lib/platform/os.js';
   import { usePersonaStore } from '#lib/personas/personas.svelte.js';
-  import { outgoingPersona } from '#lib/personas/outgoing-persona.js';
-  import { personaSpaces } from './persona-spaces.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { pendingReport } from '#lib/features/feedback/report-problem.svelte.js';
   import { matrixLinkHost } from '#lib/rooms/matrix-link.js';
@@ -52,6 +51,7 @@
   import BotCommandForm from './BotCommandForm.svelte';
   import ComposerAttachments from './ComposerAttachments.svelte';
   import ComposerAutocomplete from './ComposerAutocomplete.svelte';
+  import ComposerLinkConversion from './ComposerLinkConversion.svelte';
   import ComposerOffer, { type OfferChoice } from './ComposerOffer.svelte';
   import { OFFER_RULES } from './editor/offer-rules';
   import type { ComposerOffer as Offer } from './editor/offers';
@@ -84,6 +84,7 @@
     readEdit,
     writeBotCommand,
     writeDraft,
+    writeEdit,
     type BotCommandDraft,
   } from '#lib/composer/composer-drafts.svelte.js';
   import {
@@ -94,6 +95,7 @@
     setGif,
     setMetadata,
     toggleSpoiler,
+    setAlt,
     unstageFile,
     type StagedFile,
   } from '#lib/composer/composer-files.js';
@@ -133,6 +135,7 @@
     draftsFromText,
     matchBotCommand,
     prefillDrafts,
+    typedDrafts,
     type ArgumentDrafts,
     type BotCommand,
     type BotCommandInvocation,
@@ -151,6 +154,7 @@
   interface Props {
     roomId: string;
     roomMembers?: readonly MemberView[];
+    roomMentionAudience?: number | null;
     onSend: (
       roomId: string,
       body: string,
@@ -190,7 +194,8 @@
       roomId: string,
       body: string,
       formatted: string | null,
-      dueTs: number
+      dueTs: number,
+      attachments?: readonly ScheduledAttachment[]
     ) => Promise<void>;
     onTyping: (roomId: string, typing: boolean) => Promise<void>;
     onQuickReact?: (
@@ -222,6 +227,7 @@
   let {
     roomId,
     roomMembers,
+    roomMentionAudience = null,
     onSend,
     onSendBotCommand,
     onSendAttachment,
@@ -338,6 +344,10 @@
   let spoilerDialogOpen = $state(false);
   let sourceMode = $state(false);
   let deleteEditOpen = $state(false);
+  let roomMentionConfirm = $state<number | null>(null);
+  let roomMentionConfirmed = false;
+  let convertibleLinks = $state(false);
+  let convertMatrixLinks = $state(true);
   let fileInput = $state<HTMLInputElement | null>(null);
   let rowEl = $state<HTMLElement>();
   let beforeEl = $state<HTMLElement>();
@@ -573,6 +583,7 @@
       }
       activeIndex = 0;
       if (change.docChanged) {
+        roomMentionConfirm = null;
         typing.update(empty);
         scheduleDraftLinks();
         shorthandHinting();
@@ -842,26 +853,16 @@
     const restore = () => restoreUnsent(targetKey, accountId, doc, []);
     editor.clear();
     expanded = false;
-    if (matched.command.parameters.length === 0 && matched.args !== '') {
-      const body = `${typed.prefix}${matched.command.command}${matched.raw_args}`;
-      if (
-        !(await sendBotCommand(matched.command, body, {
-          command: matched.command.command,
-          arguments: {},
-        }))
-      ) {
-        restore();
-      }
-      return true;
-    }
-    const drafts = draftsFromText(matched.command, matched.args);
-    const result = buildInvocation(matched.command, drafts, typed.prefix, matrixLinkHost());
-    if (result.kind === 'built') {
-      if (!(await sendBotCommand(matched.command, result.body, result.invocation))) {
-        restore();
-      }
-    } else {
+    const built = buildInvocation(
+      matched.command,
+      typedDrafts(matched.command, matched.args),
+      typed.prefix,
+      matrixLinkHost()
+    );
+    if (built.kind !== 'built') {
       openBotCommand(matched.command, matched.args, typed.prefix);
+    } else if (!(await sendBotCommand(matched.command, text, built.invocation))) {
+      restore();
     }
     return true;
   }
@@ -905,22 +906,20 @@
     if (draftLinksTimeout) clearTimeout(draftLinksTimeout);
     draftLinksTimeout = setTimeout(() => {
       const doc = editor.doc();
-      const message = doc ? (richSend ? serializeComposer(doc) : serializePlain(doc)) : null;
+      const message = doc ? serializeDraft(doc, richSend, convertMatrixLinks) : null;
       draftLinks = message ? outgoingPreviewableLinks(message.formatted, message.body) : [];
+      convertibleLinks =
+        serializeDraft(doc, richSend, true).formatted !==
+        serializeDraft(doc, richSend, false).formatted;
+      if (!convertibleLinks) convertMatrixLinks = true;
     }, 300);
   }
 
   function shorthandHinting(): void {
+    if (!preferences.personaProxying || !preferences.personaPicker) return;
     const doc = editor.doc();
     const message = doc ? (richSend ? serializeComposer(doc) : serializePlain(doc)) : null;
-    if (preferences.personaProxying && preferences.personaPicker) {
-      if (message?.body) {
-        const proxy = resolveProxy(personas.personas, message.body);
-        shorthandHint = proxy ?? null;
-      } else {
-        shorthandHint = null;
-      }
-    }
+    shorthandHint = message?.body ? (resolveProxy(personas.personas, message.body) ?? null) : null;
   }
 
   function failureText(cause: unknown, failure = sendFailure(cause)): string {
@@ -964,6 +963,18 @@
     retry = failure.retryable ? { text: error, run } : null;
   }
 
+  function serializeDraft(doc: ProseMirrorNode | undefined, rich: boolean, convertLinks: boolean) {
+    if (!doc) {
+      return {
+        body: '',
+        formatted: null,
+        mentions: { user_ids: [], room: false },
+        imageSourcePacks: [],
+      };
+    }
+    return rich ? serializeComposer(doc, convertLinks) : serializePlain(doc, convertLinks);
+  }
+
   async function send(): Promise<void> {
     if (readOnly) return;
     if (editingScheduled) {
@@ -981,6 +992,14 @@
     if (typedLine !== null && (await typedBotCommand(typedLine))) return;
 
     const typed = editor.doc();
+    if (
+      roomMentionAudience !== null &&
+      !roomMentionConfirmed &&
+      serializeDraft(typed, richSend, convertMatrixLinks).mentions.room
+    ) {
+      roomMentionConfirm = roomMentionAudience;
+      return;
+    }
     const untouched =
       context?.kind === 'edit' &&
       prefilledDoc !== undefined &&
@@ -990,7 +1009,9 @@
         : null;
     const doc = untouched ? typed : editor.linkStandingOffers();
     const rich = richSend;
+    const convertLinks = convertMatrixLinks;
     const attachmentsCancelEdit = context?.kind === 'edit' && staged.length > 0;
+    const sentEdit = context?.kind === 'edit' && !attachmentsCancelEdit ? context.eventId : null;
     const captionEdit = editingCaption && !attachmentsCancelEdit;
     const asCaption = preferences.sendAttachmentAsCaption;
     let unsent = staged;
@@ -1002,6 +1023,8 @@
     error = null;
     editor.clear();
     draftLinks = [];
+    convertibleLinks = false;
+    convertMatrixLinks = true;
     expanded = false;
     sourceMode = editor.leaveSource();
     staged = [];
@@ -1009,16 +1032,7 @@
 
     try {
       await queue.enqueue(async () => {
-        const serialized = doc
-          ? rich
-            ? serializeComposer(doc)
-            : serializePlain(doc)
-          : {
-              body: '',
-              formatted: null,
-              mentions: { user_ids: [], room: false },
-              imageSourcePacks: [],
-            };
+        const serialized = serializeDraft(doc, rich, convertLinks);
         const message = attachmentsCancelEdit
           ? { ...serialized, body: '', formatted: null, mentions: { user_ids: [], room: false } }
           : untouched
@@ -1037,6 +1051,7 @@
             formattedCaption: message.formatted,
             mentions: message.mentions,
             spoilers: unsent.map((item) => item.spoiler),
+            alts: unsent.map((item) => item.alt),
             gifs: unsent.map((item) => item.gif),
           });
           unsent = [];
@@ -1054,9 +1069,10 @@
                   formattedCaption: message.formatted,
                   mentions: message.mentions,
                   spoiler: next.spoiler,
+                  alt: next.alt,
                   gif: next.gif,
                 }
-              : { spoiler: next.spoiler, gif: next.gif }
+              : { spoiler: next.spoiler, alt: next.alt, gif: next.gif }
           );
           unsent = rest;
         }
@@ -1082,6 +1098,16 @@
       editor.clearHistory();
     } catch (cause) {
       console.debug('[sable composer] send failed', cause);
+      if (sentEdit !== null) {
+        // The restored edit refills its original text.
+        await tick();
+        if (context?.kind === 'edit' && context.eventId === sentEdit) editor.clear();
+        const held = readEdit(targetKey, accountId);
+        if (targetKey !== draftKey() && held?.context.eventId === sentEdit) {
+          writeEdit(targetKey, { ...held, doc: doc?.toJSON() ?? null }, accountId);
+          return;
+        }
+      }
       if (restoreUnsent(targetKey, accountId, doc, unsent)) {
         failRetryably(cause, () => void send());
       }
@@ -1094,16 +1120,11 @@
     if (!onSchedule || !hasContent || readOnly) return;
 
     const doc = editor.doc();
-    const message = doc
-      ? richSend
-        ? serializeComposer(doc)
-        : serializePlain(doc)
-      : { body: '', formatted: null };
+    const message = serializeDraft(doc, richSend, convertMatrixLinks);
     if (message.body === '' && staged.length === 0) return;
     if (dueTs <= Date.now()) return;
 
     const attachments = staged;
-    const delayIds: string[] = [];
     const target = roomId;
     const targetKey = draftKey();
     const accountId = core.session?.account_id ?? '';
@@ -1113,29 +1134,19 @@
     typing.stop();
 
     try {
-      for (const attachment of attachments) {
-        delayIds.push(
-          await core.media.scheduleAttachment(
-            target,
-            await outgoingFile(attachment),
-            dueTs,
-            attachment.spoiler,
-            outgoingPersona(personas, target, personaSpaces(roomList, target, undefined).order)
-              .persona,
-            attachment.gif
-          )
-        );
-      }
-      if (message.body !== '') {
-        await onSchedule(target, message.body, message.formatted, dueTs);
-      }
+      const files = await Promise.all(
+        attachments.map(async (attachment) => ({
+          file: await outgoingFile(attachment),
+          spoiler: attachment.spoiler,
+          alt: attachment.alt,
+          gif: attachment.gif,
+        }))
+      );
+      await onSchedule(target, message.body, message.formatted, dueTs, files);
       editor.clearHistory();
       error = null;
     } catch (cause) {
       console.debug('[sable composer] schedule failed', cause);
-      await Promise.allSettled(
-        delayIds.map((delayId) => core.rpc.messages.cancelScheduled({ delay_id: delayId }))
-      );
       if (cause instanceof ScheduledOriginalKept) {
         if (target !== roomId) return;
         editor.clearHistory();
@@ -1244,7 +1255,7 @@
     try {
       const { upload_size } = await core.rpc.messages.mediaConfig();
       if (!current() || readOnly) return;
-      const tooLarge = files.find((file) => file.size > upload_size);
+      const tooLarge = upload_size !== null && files.find((file) => file.size > upload_size);
       if (tooLarge) {
         error = i18n.t('composer.tooLarge', {
           name: tooLarge.name,
@@ -1576,7 +1587,12 @@
     <ComposerReadOnly />
   {:else}
     <div class="composer-shell">
-      <div class="composer" role="group" aria-label={i18n.t('timeline.messagePlaceholder')}>
+      <div
+        class="composer"
+        data-sable="composer"
+        role="group"
+        aria-label={i18n.t('timeline.messagePlaceholder')}
+      >
         {#if context}
           <ComposerContextBanner
             {context}
@@ -1641,6 +1657,9 @@
             }}
             onToggleSpoiler={(id: number) => {
               staged = toggleSpoiler(staged, id);
+            }}
+            onSetAlt={(id: number, alt: string) => {
+              staged = setAlt(staged, id, alt);
             }}
             onSetMetadata={(id: number, metadata: ImageMetadata) => {
               staged = setMetadata(staged, id, metadata);
@@ -1847,6 +1866,8 @@
             active={offerIndex}
             onChoose={chooseOffer}
           />
+        {:else if convertibleLinks}
+          <ComposerLinkConversion bind:checked={convertMatrixLinks} />
         {/if}
         <div class="composer-measurer" bind:this={measurerEl} aria-hidden="true"></div>
         <p class="screen-reader-only" id={hintId}>{keyboardHint}</p>
@@ -1859,6 +1880,7 @@
 {#if onSendLocation}
   <LocationComposer
     bind:open={locationOpen}
+    {roomName}
     onSend={(body: string, geoUri: string) => {
       void queue.enqueue(async () => {
         try {
@@ -1897,6 +1919,26 @@
     }}
   />
 {/if}
+
+<ConfirmDialog
+  open={roomMentionConfirm !== null}
+  onOpenChange={(next: boolean) => {
+    if (!next) roomMentionConfirm = null;
+  }}
+  title={i18n.t('composer.roomMentionConfirmTitle')}
+  description={i18n.t('composer.roomMentionConfirmDescription', {
+    count: roomMentionConfirm ?? 0,
+  })}
+  confirmLabel={i18n.t('composer.roomMentionConfirm')}
+  confirmVariant="primary"
+  onConfirm={() => {
+    roomMentionConfirm = null;
+    roomMentionConfirmed = true;
+    void send().finally(() => {
+      roomMentionConfirmed = false;
+    });
+  }}
+/>
 
 {#if deleteEditOpen}
   <DeleteMessageDialog

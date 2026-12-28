@@ -14,7 +14,12 @@ use wiremock::{
 };
 
 use super::{CallMember, membership::RtcWire};
-use crate::{Core, protocol::CallMode, session::Session, store::MemorySessionStore};
+use crate::{
+    Core,
+    protocol::{CallIntent, CallMode},
+    session::Session,
+    store::MemorySessionStore,
+};
 
 async fn setup(
     wire: RtcWire,
@@ -94,6 +99,7 @@ async fn setup_room(
         user_id: client.user_id().unwrap().to_owned(),
         device_id: Some(client.device_id().unwrap().to_owned()),
         member_id: Some("own-member".to_owned()),
+        event_id: None,
         identity: "own-identity".to_owned(),
         mode: CallMode::Matrix2,
         created_ts: crate::now_ms(),
@@ -160,7 +166,7 @@ async fn invite_sent(room: &Room, own: &CallMember, wire: RtcWire) {
             "type":super::notify::NOTIFICATION_EVENT_TYPE, "event_id":"$own-invite",
             "sender":own.user_id, "origin_server_ts":crate::now_ms(),
             "msc4354_sticky":{"duration_ms":300_000},
-            "content":super::invites::content(wire.slot(), false, &[], "$own-member")
+            "content":super::invites::content(wire.slot(), false, &[], "$own-member", None)
         }),
     )
     .await;
@@ -185,7 +191,12 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
             let (server, core, room, own) = setup(wire, true, direct).await;
             let session = core.signed_in().unwrap();
             session
-                .announce_call(&room, event_id!("$membership"), &own)
+                .announce_call(
+                    &room,
+                    event_id!("$membership"),
+                    &own,
+                    Some(CallIntent::Audio),
+                )
                 .await;
             let requests = sends(&server).await;
             assert_eq!(requests.len(), 1);
@@ -194,6 +205,7 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
             let content: Value = serde_json::from_slice(&request.body).unwrap();
             assert_eq!(content["slot_id"], wire.slot());
             assert_eq!(content["lifetime"], 90_000);
+            assert_eq!(content["m.call.intent"], "audio");
             assert!(content["sender_ts"].as_u64().is_some());
             assert_eq!(
                 content["m.mentions"],
@@ -210,7 +222,7 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
                     .contains("/send/org.matrix.msc4075.rtc.notification/")
             );
             assert_eq!(content["msc4354_sticky_key"], wire.slot());
-            assert!(content.get("sticky_key").is_none());
+            assert_eq!(content["sticky_key"], wire.slot());
             assert_eq!(
                 content["notification_type"],
                 if direct { "ring" } else { "notification" }
@@ -221,12 +233,17 @@ async fn draft_invitations_are_sent_sticky_in_both_wire_formats() {
 }
 
 #[tokio::test]
-async fn legacy_calls_keep_the_deployed_fallback_without_sticky_support() {
+async fn compatibility_calls_announce_without_sticky_support() {
     let (server, core, room, mut own) = setup(RtcWire::Deployed, false, false).await;
     let session = core.signed_in().unwrap();
-    own.mode = CallMode::Legacy;
+    own.mode = CallMode::Compatibility;
     session
-        .announce_call(&room, event_id!("$membership"), &own)
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
         .await;
     let requests = sends(&server).await;
     assert_eq!(requests.len(), 1);
@@ -245,18 +262,36 @@ async fn legacy_calls_keep_the_deployed_fallback_without_sticky_support() {
 }
 
 #[tokio::test]
-async fn compatibility_calls_announce_without_sticky_support() {
-    let (server, core, room, mut own) = setup(RtcWire::Deployed, false, false).await;
+async fn a_new_call_invites_peers_who_left_through_legacy_membership() {
+    let (server, core, room, own) = setup(RtcWire::Deployed, true, false).await;
     let session = core.signed_in().unwrap();
-    own.mode = CallMode::Compatibility;
-    session
-        .announce_call(&room, event_id!("$membership"), &own)
+    invite_sent(&room, &own, RtcWire::Deployed).await;
+    server
+        .mock_sync()
+        .ok_and_run(&room.client(), |builder| {
+            builder.add_joined_room(
+                JoinedRoomBuilder::new(room.room_id()).add_state_event(
+                    Raw::new(&json!({
+                        "type": "org.matrix.msc3401.call.member",
+                        "state_key": "_@peer:example.org_PEER_m.call",
+                        "event_id": "$peer-left", "sender": "@peer:example.org",
+                        "origin_server_ts": crate::now_ms() + 1, "content": {},
+                    }))
+                    .unwrap()
+                    .cast_unchecked(),
+                ),
+            );
+        })
         .await;
-    let requests = sends(&server).await;
-    assert_eq!(requests.len(), 1);
-    let content: Value = serde_json::from_slice(&requests[0].body).unwrap();
-    assert!(content.get("slot_id").is_none());
-    assert_eq!(content["m.relates_to"]["event_id"], "$membership");
+    session
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
+        .await;
+    assert_eq!(sends(&server).await.len(), 1);
 }
 
 #[tokio::test]
@@ -280,7 +315,12 @@ async fn room_invitations_need_permission_to_notify_the_room() {
         })
         .await;
     session
-        .announce_call(&room, event_id!("$membership"), &own)
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
         .await;
     assert!(sends(&server).await.is_empty());
 }
@@ -290,7 +330,12 @@ async fn joining_a_voice_room_does_not_notify_the_room() {
     let (server, core, room, own) = setup_room(RtcWire::Stable, true, false, true).await;
     let session = core.signed_in().unwrap();
     session
-        .announce_call(&room, event_id!("$membership"), &own)
+        .announce_call(
+            &room,
+            event_id!("$membership"),
+            &own,
+            Some(CallIntent::Audio),
+        )
         .await;
     assert!(sends(&server).await.is_empty());
 }
@@ -301,7 +346,12 @@ async fn draft_calls_do_not_send_non_sticky_invitations() {
         let (server, core, room, own) = setup(wire, false, false).await;
         let session = core.signed_in().unwrap();
         session
-            .announce_call(&room, event_id!("$membership"), &own)
+            .announce_call(
+                &room,
+                event_id!("$membership"),
+                &own,
+                Some(CallIntent::Audio),
+            )
             .await;
         assert!(sends(&server).await.is_empty());
     }
@@ -318,6 +368,7 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
             true,
             &["@peer:example.org".to_owned()],
             "$previous-member",
+            None,
         );
         let event = json!({
             "type":event_type, "event_id":"$previous", "sender":own.user_id,
@@ -326,7 +377,12 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
         });
         sticky_update(&room, event).await;
         session
-            .announce_call(&room, event_id!("$membership"), &own)
+            .announce_call(
+                &room,
+                event_id!("$membership"),
+                &own,
+                Some(CallIntent::Audio),
+            )
             .await;
         assert!(sends(&server).await.is_empty());
         sticky_update(
@@ -339,7 +395,12 @@ async fn a_current_invitation_is_not_sent_again_to_the_same_recipients() {
         )
         .await;
         session
-            .announce_call(&room, event_id!("$membership"), &own)
+            .announce_call(
+                &room,
+                event_id!("$membership"),
+                &own,
+                Some(CallIntent::Audio),
+            )
             .await;
         assert_eq!(sends(&server).await.len(), 1);
     }
@@ -374,7 +435,10 @@ async fn withdrawal_keeps_other_participants_invited_until_the_slot_closes() {
         assert_eq!(requests.len(), 1);
         assert_sticky(&requests[0]);
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
-        assert_eq!(body, json!({"msc4354_sticky_key":wire.slot()}));
+        assert_eq!(
+            body,
+            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+        );
     }
 }
 
@@ -389,7 +453,10 @@ async fn the_last_participant_withdraws_their_invitation_on_leave() {
         assert_eq!(requests.len(), 1);
         assert_sticky(&requests[0]);
         let content: Value = serde_json::from_slice(&requests[0].body).unwrap();
-        assert_eq!(content, json!({"msc4354_sticky_key":wire.slot()}));
+        assert_eq!(
+            content,
+            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+        );
     }
 }
 
@@ -398,7 +465,7 @@ async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
     for wire in [RtcWire::Stable, RtcWire::Deployed] {
         let (server, core, room, own) = setup(wire, true, false).await;
         let session = core.signed_in().unwrap();
-        let content = super::invites::content(wire.slot(), false, &[], "$previous-member");
+        let content = super::invites::content(wire.slot(), false, &[], "$previous-member", None);
         sticky_update(
             &room,
             json!({
@@ -427,7 +494,10 @@ async fn withdrawal_preserves_the_current_invitation_sticky_duration() {
                 .contains("/send/org.matrix.msc4075.rtc.notification/")
         );
         let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
-        assert_eq!(body, json!({"msc4354_sticky_key":wire.slot()}));
+        assert_eq!(
+            body,
+            json!({"msc4354_sticky_key":wire.slot(), "sticky_key":wire.slot()})
+        );
     }
 }
 

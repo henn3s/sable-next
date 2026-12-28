@@ -1,7 +1,6 @@
 <script lang="ts">
   import type {
     FieldEdit,
-    PronounView,
     RoomPermissionsView,
     RoomPowerLevelsView,
     RoomListItemView,
@@ -11,7 +10,7 @@
   import { setMemberLook, type MemberLookEdit } from '#lib/core/api/members.js';
   import { COSMETIC_EVENT_TYPES, pronounSets } from '#lib/features/composer/slash-commands.js';
   import { MAX_DISPLAY_NAME_LENGTH } from '#lib/profile/fields.js';
-  import { MAX_PRONOUN_INPUT } from '#lib/profile/pronouns.js';
+  import { MAX_PRONOUN_INPUT, pronounText } from '#lib/profile/pronouns.js';
   import { nativeFilePicker } from '#lib/platform/native-file-picker.js';
   import ColorSetting from '#lib/ui/ColorSetting.svelte';
   import { i18n } from '#lib/i18n.js';
@@ -117,13 +116,7 @@
     effectiveLevels?.events[COSMETIC_EVENT_TYPES.pronoun] === MEMBER_LEVEL
   );
 
-  let previewPronouns = $derived<PronounView[]>(
-    pronouns
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter((entry) => entry !== '')
-      .map((summary) => ({ language: null, summary }))
-  );
+  let previewPronouns = $derived(pronounSets(pronouns));
   let previewColors = $derived(
     senderDisplayColors(userId ?? '', null, null, false, {
       colorOnLight: colorOnLight || null,
@@ -158,7 +151,7 @@
       avatar = look.avatar_url === profileAvatar ? null : look.avatar_url;
       name = look.display_name === profileName ? '' : (look.display_name ?? '');
       savedName = name;
-      pronouns = look.pronouns.map((set) => set.summary).join(', ');
+      pronouns = pronounText(look.pronouns);
       savedPronouns = pronouns;
     } catch (error) {
       console.warn('[sable room] cosmetics unavailable', error);
@@ -335,7 +328,7 @@
         {/if}
         <input
           bind:this={avatarInput}
-          use:nativeFilePicker
+          {@attach nativeFilePicker}
           class="screen-reader-only"
           type="file"
           accept="image/*"
@@ -360,8 +353,10 @@
           <Button
             variant="secondary"
             disabled={name === savedName || saving === 'name'}
-            onclick={saveName}>{i18n.t('common.save')}</Button
+            onclick={saveName}
           >
+            {i18n.t('common.save')}
+          </Button>
         </div>
       </SettingsRow>
       {#if isSpace}
@@ -425,8 +420,10 @@
           <Button
             variant="secondary"
             disabled={!canSetPronouns || pronouns === savedPronouns || saving === 'pronouns'}
-            onclick={savePronouns}>{i18n.t('common.save')}</Button
+            onclick={savePronouns}
           >
+            {i18n.t('common.save')}
+          </Button>
         </div>
       </SettingsRow>
       <SettingsRow

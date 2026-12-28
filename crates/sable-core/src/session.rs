@@ -23,6 +23,10 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
 const SESSION_TIMEOUT: Duration = Duration::from_mins(2);
 const PROXIED_SESSION_TIMEOUT: Duration = Duration::from_mins(20);
 
+// Unread counts only cover synced events: a room with more new events than this
+// comes back from offline with a short count.
+const ROOM_LIST_TIMELINE_LIMIT: u32 = 20;
+
 const ROOM_KEY_SHARING_REPAIR_KEY: &[u8] = b"sable.crypto.room-key-sharing-repair-v1";
 
 pub(crate) const THREADING_SUPPORT: ThreadingSupport = ThreadingSupport::Enabled {
@@ -792,7 +796,8 @@ async fn build_account_client(
         )
         .with_threading_support(THREADING_SUPPORT)
         .with_encryption_settings(role.encryption_settings())
-        .with_event_cache(role.syncs());
+        .with_event_cache(role.syncs())
+        .with_enable_automatic_back_pagination(role.syncs());
 
     #[cfg(not(target_family = "wasm"))]
     {
@@ -1106,6 +1111,7 @@ pub async fn build_sync(
     Ok(Arc::new(
         SyncService::builder(client)
             .with_offline_mode()
+            .with_room_list_timeline_limit(ROOM_LIST_TIMELINE_LIMIT)
             .build()
             .await?,
     ))

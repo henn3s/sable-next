@@ -1,12 +1,13 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { matrixLinkPath } from '#lib/rooms/permalink.js';
-  import { mount, unmount, untrack, type Component } from 'svelte';
+  import { getAllContexts, mount, unmount, untrack, type Component } from 'svelte';
   import { on } from 'svelte/events';
   import ChatCircleIcon from 'phosphor-svelte/lib/ChatCircleIcon';
   import GearSixIcon from 'phosphor-svelte/lib/GearSixIcon';
 
   import { useCoreClient } from '#lib/core/context.js';
+  import { emojiShortcodes } from '#lib/emoji/emoji.js';
   import { truncateGraphemes } from '#lib/graphemes.js';
   import { i18n } from '#lib/i18n.js';
   import { isPlainClick } from '#lib/ui/plain-click.js';
@@ -47,6 +48,7 @@
   import { FormattedBodyImages } from './formatted-body-images';
   import CodeBlockHeader from './CodeBlockHeader.svelte';
   import EmoteCard from './EmoteCard.svelte';
+  import MentionTint from './MentionTint.svelte';
   import ImageSpoilerControl from '#lib/ui/ImageSpoilerControl.svelte';
   import { splitCodeLines } from '#lib/ui/code-lines.js';
 
@@ -58,6 +60,7 @@
   }
 
   let { html, senderTimezone = null, keepMentionText = false, onMatrixLink }: Props = $props();
+  const contexts = getAllContexts();
   const core = useCoreClient();
   const roomList = useRoomList();
   const abbreviations = hasRoomAbbreviations() ? useRoomAbbreviations() : null;
@@ -76,6 +79,9 @@
   let definition = $derived(
     definitionAnchor?.dataset.abbrDefinition ??
       (emote ? emoteShortcode(emote) : null) ??
+      (definitionAnchor?.matches('[data-emoji]')
+        ? emojiShortcodes(definitionAnchor.textContent)
+        : null) ??
       (definitionAnchor ? timeDetail(definitionAnchor) : null) ??
       (link ? linkTarget(link) : null) ??
       ''
@@ -355,11 +361,15 @@
     };
   }
 
+  let mentions = $state.raw<{ anchor: HTMLAnchorElement; userId: string }[]>([]);
+
   function relabel(html: string) {
     return (node: HTMLElement) => {
       void html;
+      const found: { anchor: HTMLAnchorElement; userId: string }[] = [];
       for (const anchor of node.querySelectorAll<HTMLAnchorElement>('a[data-matrix-link="user"]')) {
         const link = parseMatrixLink(anchor.href);
+        if (link?.kind === 'user') found.push({ anchor, userId: link.user_id });
         if (
           link?.kind === 'user' &&
           !keepMentionText &&
@@ -379,6 +389,7 @@
 
       const pattern = abbreviations?.pattern;
       if (pattern) markAbbreviations(node, abbreviations.map, pattern);
+      mentions = found;
     };
   }
 
@@ -408,9 +419,7 @@
     anchor: HTMLAnchorElement,
     label: HTMLElement
   ) {
-    const known = roomList.rooms.find(
-      (room) => room.room_id === link.room_id || room.canonical_alias === link.room_id
-    );
+    const known = findRoom(link.room_id);
     const name =
       known?.name ??
       (await core.rpc.rooms.preview({ address: link.room_id, via: splitVia(anchor.href).via }).then(
@@ -420,13 +429,16 @@
           return null;
         }
       ));
-    const room = name ? (name.startsWith('#') ? name : `#${name}`) : null;
+    const room = name ? roomLabel(name) : null;
     const snippet =
       link.kind === 'event' && known
         ? await core.rpc.timeline
             .eventItems({ room_id: known.room_id, event_ids: [link.event_id] })
             .then(
-              ([item]) => (item ? replyPreviewBody(item.content).replace(/\s+/g, ' ').trim() : ''),
+              ([item]) =>
+                item
+                  ? nameInnerLinks(replyPreviewBody(item.content)).replace(/\s+/g, ' ').trim()
+                  : '',
               (error: unknown) => {
                 console.debug('[sable timeline] link event preview unavailable', error);
                 return '';
@@ -439,6 +451,28 @@
         ? `${truncateGraphemes(snippet, EVENT_SNIPPET_LENGTH - 1)}…`
         : snippet;
     label.textContent = short ? `${room}: ${short}` : room;
+  }
+
+  function roomLabel(name: string): string {
+    return name.startsWith('#') ? name : `#${name}`;
+  }
+
+  function findRoom(address: string) {
+    return roomList.rooms.find(
+      (room) => room.room_id === address || room.canonical_alias === address
+    );
+  }
+
+  function nameInnerLinks(text: string): string {
+    return text.replace(
+      /((?:matrix:|https?:\/\/)\S+?)([).,!?:;'"]*)(?=\s|$)/gi,
+      (url, href: string, tail: string) => {
+        const inner = parseMatrixLink(href);
+        if (!inner || inner.kind === 'user') return url;
+        const name = findRoom(inner.room_id)?.name;
+        return name ? `${roomLabel(name)}${tail}` : url;
+      }
+    );
   }
 
   /** Past this many lines a block collapses behind a toggle. */
@@ -477,6 +511,7 @@
       mounted.push(
         mount(CodeBlockHeader, {
           target: figure,
+          context: contexts,
           props: { block, figure, language, numbered, collapsible },
         })
       );
@@ -530,8 +565,14 @@
     const matrix = target.closest<HTMLAnchorElement>('a[data-matrix-link]');
     if (matrix && linkTarget(matrix) !== null) return matrix;
     const found = target.closest<HTMLElement>(
-      'abbr[data-abbr-definition], .time-chip, img[data-mx-emoticon], a[href]'
+      'abbr[data-abbr-definition], .time-chip, img[data-mx-emoticon], [data-emoji], a[href]'
     );
+    if (found?.matches('[data-emoji]') && found.closest('a[href]'))
+      return definitionOf(found.parentElement);
+    const linkedAbbreviation = found?.querySelector<HTMLElement>(
+      ':scope > abbr[data-abbr-definition]'
+    );
+    if (linkedAbbreviation) return linkedAbbreviation;
     return found instanceof HTMLAnchorElement && !linkTarget(found) ? null : found;
   }
 
@@ -639,6 +680,12 @@
   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
   {@html renderedHtml}
 </div>
+
+{#if preferences.nameColorsEverywhere}
+  {#each mentions as { anchor, userId } (anchor)}
+    <MentionTint {anchor} {userId} />
+  {/each}
+{/if}
 
 {#if imagesConcealed}
   <Button

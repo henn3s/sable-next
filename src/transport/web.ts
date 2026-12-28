@@ -23,6 +23,7 @@ import {
 // The native shell tags the same ones.
 import TAGGED_FIELDS from '../lib/observability/tagged-fields.json';
 import { readText, writeText } from '../lib/platform/local-json.js';
+import { hasIosUserAgent } from '../lib/platform/os.js';
 import { deleteAccountWebStorage, resetWebStorage } from '../lib/platform/session-storage.js';
 
 const reportedCoreErrors = new Set<string>();
@@ -60,7 +61,7 @@ function reportCoreError(line: string): void {
 
 function requestLabel(request: WorkerRequest): string | undefined {
   if ('call' in request) return request.call.method;
-  if ('media' in request) return 'media';
+  if ('media' in request || 'mediaUrl' in request) return 'media';
   if ('attachment' in request) return 'attachment';
   if ('upload' in request) return 'upload';
   return undefined;
@@ -110,7 +111,7 @@ function openWorker(generation: number): SharedWorker {
   const standalone =
     matchMedia?.('(display-mode: standalone)').matches === true ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const iosPwa = /iPhone|iPad|iPod/.test(navigator.userAgent) && standalone;
+  const iosPwa = hasIosUserAgent() && standalone;
   if (iosPwa) workerUrl.searchParams.set('event-cache', 'memory');
 
   return new SharedWorker(workerUrl, {
@@ -167,7 +168,10 @@ function openSharedWorker(): CoreConnection {
   };
 }
 
-export function createWebTransport(open: () => CoreConnection = openSharedWorker): Transport {
+export function createWebTransport(
+  open: () => CoreConnection = openSharedWorker,
+  mediaScheme?: string
+): Transport {
   const listeners = new Set<(event: CoreEvent) => void>();
   // Which reply belongs to which id is a runtime fact, so it cannot be typed.
   type Reply = unknown;
@@ -433,6 +437,17 @@ export function createWebTransport(open: () => CoreConnection = openSharedWorker
       await request<null>((id) => ({ id, forget: { source } }));
     },
 
+    ...(mediaScheme !== undefined && {
+      async mediaUrl(source: string, width: number, height: number, mime?: string) {
+        const { handle, ...kind } = await request<{
+          handle: string;
+          mime: string;
+          animated: boolean | null;
+        }>((id) => ({ id, mediaUrl: { source, width, height, mime: mime ?? null } }));
+        return { url: `${mediaScheme}://media/${handle}`, ...kind };
+      },
+    }),
+
     async sendAttachment({
       roomId,
       filename,
@@ -449,6 +464,7 @@ export function createWebTransport(open: () => CoreConnection = openSharedWorker
       threadRoot,
       persona,
       spoiler,
+      alt,
     }) {
       await request<null>(
         (id) => ({
@@ -469,6 +485,7 @@ export function createWebTransport(open: () => CoreConnection = openSharedWorker
             threadRoot: threadRoot ?? null,
             persona: persona ?? null,
             spoiler: spoiler ?? false,
+            alt: alt ?? null,
           },
         }),
         [bytes.buffer, ...(thumbnail ? [thumbnail.bytes.buffer] : [])]

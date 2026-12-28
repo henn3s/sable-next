@@ -350,9 +350,19 @@ async function present(
   }
 
   const policy = await pushContentPolicy();
+  if (!policy.enabled) {
+    await record('DISABLED', trace);
+    return;
+  }
   const encrypted = payload.type === 'm.room.encrypted' || payload.decrypted;
   const showContent = policy.content && (!encrypted || policy.encryptedContent);
-  const showing = pushAlert(payload, await roomName(payload.room_id ?? ''), showContent);
+  const showing = policy.names
+    ? pushAlert(payload, await roomName(payload.room_id ?? ''), showContent)
+    : pushAlert(
+        { ...payload, room_name: null, sender_display_name: null },
+        await workerAppName(),
+        showContent
+      );
   if (!showing) {
     await record('BADGE_ONLY', trace);
     return;
@@ -386,13 +396,14 @@ async function present(
     tag,
     renotify,
     silent: !renotify,
-    icon: payload.icon ?? favicon,
+    icon: (policy.names ? payload.icon : null) ?? favicon,
     badge: favicon,
     timestamp: now,
     data: {
       roomId: showing.room_id,
       userId: payload.user_id ?? undefined,
       eventId: showing.event_id,
+      postedAt: now,
       invite: showing.invite,
       call: isRtcInvite(payload),
       callEventId: isRtcInvite(payload) ? showing.event_id : undefined,

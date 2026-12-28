@@ -31,6 +31,12 @@
       terms. When you pick a GIF, the app downloads it from Giphy and uploads it to your Matrix
       homeserver. You can optionally use your own Giphy API key; it is stored only on this device.
     </p>
+    <p>
+      Opening the share location dialog loads OpenStreetMap tiles. The point under the pin goes to
+      your phone's maps service (Apple or Google) to look up its address, or, where that is
+      unavailable, to the geocoding service this deployment configures, which answers from
+      OpenStreetMap data. A place you search for goes the same way, only once you submit it.
+    </p>
 
     <h3>Link previews and themes</h3>
     <p>The Sable link-preview service and remote theme catalog are not configured.</p>

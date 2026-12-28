@@ -32,6 +32,7 @@
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
 
   import CallControls from './CallControls.svelte';
+  import CallReactionPicker from './CallReactionPicker.svelte';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { electronBridge } from '#lib/platform/electron.js';
   import CallModeDebug from './CallModeDebug.svelte';
@@ -130,6 +131,7 @@
   let others = $derived(
     tiles.filter((tile) => tile.source === 'camera' && !tile.participant.local).length
   );
+  let othersLabel = $derived(ready && others > 0 ? i18n.t('call.others', { count: others }) : '');
   let failed = $derived(session.failure !== null);
   let alone = $derived(ready && tiles.length === 1 && tiles[0].participant.local === true);
 
@@ -246,6 +248,9 @@
 
   const canReport = reportTarget() !== null;
 
+  let reactionsOpen = $state(false);
+  let reactionsAnchor = $state<HTMLElement | null>(null);
+
   async function callDiagnostics(): Promise<string> {
     const snapshot = await collectCallSnapshot(session);
     return buildCallDiagnostics({ ...snapshot, video: undefined });
@@ -308,19 +313,20 @@
   onfocusout={() => (chromeHeld = false)}
 >
   <header class="top chrome" data-native-video-cover>
-    <p class="status" role="status">
+    <p class="status">
       {#if busy}
         <Spinner small />
       {:else}
         <span class="live-dot {health}"></span>
       {/if}
-      <span>{statusLabel}</span>
+      <span role="status">{statusLabel}</span>
+      <span class="screen-reader-only" role="status">{othersLabel}</span>
       {#if session.startedAt !== null && !failed}
-        {@const startedAt = session.startedAt}
-        {@const durationLabel = i18n.t('call.duration')}
+        {const startedAt = $derived(session.startedAt)}
+        {const durationLabel = $derived(i18n.t('call.duration'))}
         <Tooltip label={durationLabel}>
           {#snippet trigger({ props })}
-            <span {...props} class="meta">
+            <span {...props} class="meta" role="timer">
               <TimerIcon aria-hidden="true" weight="bold" />
               <span class="screen-reader-only">{durationLabel}</span>
               {formatClockDuration(Math.max(0, Math.floor((now - startedAt) / 1000)))}
@@ -328,20 +334,18 @@
           {/snippet}
         </Tooltip>
       {/if}
-      {#if ready && others > 0}
-        {@const othersLabel = i18n.t('call.others', { count: others })}
+      {#if othersLabel}
         <Tooltip label={othersLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="meta">
               <UsersIcon aria-hidden="true" weight="bold" />
-              {others}
-              <span class="screen-reader-only">{othersLabel}</span>
+              <span aria-hidden="true">{others}</span>
             </span>
           {/snippet}
         </Tooltip>
       {/if}
       {#if session.encryptsMedia && !failed}
-        {@const encryptedLabel = i18n.t('call.encrypted')}
+        {const encryptedLabel = $derived(i18n.t('call.encrypted'))}
         <Tooltip label={encryptedLabel}>
           {#snippet trigger({ props })}
             <span {...props} class="encrypted">
@@ -418,8 +422,16 @@
         audioRoutes={session.audioRoutes}
         audioInputs={session.audioInputs}
         onOpenSettings={onOpenSettings ? openCallSettings : undefined}
+        onOpenReactions={(event) => {
+          reactionsAnchor = event.currentTarget as HTMLElement;
+          reactionsOpen = true;
+          session.customReactions.load().catch((error: unknown) => {
+            console.warn('[sable call] custom reaction sounds unreadable', error);
+          });
+        }}
         onReportProblem={canReport ? () => void reportProblem() : undefined}
       />
+      <CallReactionPicker bind:open={reactionsOpen} anchor={reactionsAnchor} {session} />
       {#if busy}
         <p class="securing">{i18n.t('call.controlsLocked')}</p>
       {/if}
@@ -494,7 +506,7 @@
     style:--dock-height="{dockHeight}px"
   >
     {#if session.failure}
-      {@const failure = session.failure}
+      {const failure = $derived(session.failure)}
       <div class="failed" role="alert">
         <EmptyState title={i18n.t('call.failed')} description={i18n.t(callFailureKey(failure))}>
           {#snippet actions()}
@@ -539,7 +551,7 @@
             {#if hiddenSpeakers.length > 0 || nativeVideo}
               <ul class="speakers" aria-hidden="true">
                 {#each hiddenSpeakers as item (item.key)}
-                  {@const profile = profileOf(item.participant.identity)}
+                  {const profile = $derived(profileOf(item.participant.identity))}
                   <li>
                     <Avatar
                       src={profile.avatar}
@@ -547,9 +559,9 @@
                       id={profile.userId}
                       size="tiny"
                     />
-                    <span class="speaker-name"
-                      >{tileNames.get(item.participant.identity) ?? profile.name}</span
-                    >
+                    <span class="speaker-name">
+                      {tileNames.get(item.participant.identity) ?? profile.name}
+                    </span>
                   </li>
                 {/each}
               </ul>
@@ -609,8 +621,8 @@
 </section>
 
 {#snippet tile(item: CallTile, large: boolean)}
-  {@const profile = profileOf(item.participant.identity)}
-  {@const screenShare = item.participant.screenShare}
+  {const profile = $derived(profileOf(item.participant.identity))}
+  {const screenShare = $derived(item.participant.screenShare)}
   <CallParticipantTile
     participant={item.participant}
     source={item.source}
@@ -634,6 +646,7 @@
       : session.members.some(
           (member) => member.identity === item.participant.identity && member.deafened
         )}
+    reaction={session.reactions.get(item.participant.identity)}
     onWatchScreen={item.source === 'screen' && !item.participant.local && screenShare
       ? () => session.toggleWatchScreenShare(screenShare.id)
       : undefined}

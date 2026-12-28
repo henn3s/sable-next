@@ -36,14 +36,16 @@ Browser component tests (`*.browser.test.ts`) can use `src/lib/test-support/a11y
 
 `tests/e2e/a11y.spec.ts` runs axe over whole pages. Storybook fails stories on axe violations.
 
+`tests/e2e/orca.spec.ts` checks what the Orca screen reader says in Firefox, through [Guidepup](https://www.guidepup.dev). It needs Linux; the `screen-reader` job in `.forgejo/workflows/quality-checks.yml` has the image and commands.
+
 ## End to end
 
 ```sh
-pnpm test:e2e        # Playwright against a fake core, no homeserver needed
-pnpm test:timeline   # the timeline scenarios, with their own config
+mise exec -- pnpm test:e2e       # needs Docker
+mise exec -- pnpm test:timeline  # timeline tests, including Firefox
 ```
 
-The e2e specs talk to `tests/e2e/fake-core.ts`, which answers commands from scripts. A new RPC method that a route calls on mount needs an entry in its `rpcHandlers`, keyed by the wire name (`'rooms.open'`). Run the specs from a clean worktree: a `pnpm` command that reinstalls mid-run breaks the Playwright teardown.
+Some specs use `tests/e2e/fake-core.ts`, which answers commands from scripts. A new RPC method that a route calls on mount needs an entry in its `rpcHandlers`, keyed by the wire name (`'rooms.open'`). Run the specs from a clean worktree: a `pnpm` command that reinstalls mid-run breaks the Playwright teardown.
 
 ## Rust
 

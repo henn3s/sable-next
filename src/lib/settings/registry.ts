@@ -24,7 +24,6 @@ import { searchCategory } from './registry/search';
 import { sidebarCategory } from './registry/sidebar';
 import { timelineCategory } from './registry/timeline';
 
-export { enterSettingLabels } from './registry/composer';
 export { settingsPanels, type SettingsPanelDefinition } from './registry/panels';
 
 export type BooleanPreference = {
@@ -83,6 +82,8 @@ interface BaseSetting extends SettingsTargetDefinition {
   gatedBy?: BooleanPreference;
   /** The feature behind this setting does not exist yet; shown disabled. */
   unavailable?: true;
+  /** Rendered disabled with this message key in place of the description. */
+  unavailableReason?: () => string | undefined;
   /** Rendered disabled unless the homeserver supports this. */
   serverSupport?: keyof ServerSupportView;
   requiresReload?: true;

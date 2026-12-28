@@ -10,6 +10,11 @@ import type {
   DesktopCallShortcut,
   DesktopCallShortcutEvent,
 } from '../../src/lib/platform/call-shortcut-types';
+import type {
+  DesktopNotificationEvent,
+  DesktopNotificationRequest,
+  ShownDesktopNotification,
+} from '../../src/lib/platform/desktop-notification-types';
 
 interface ScreenShareCandidate {
   id: string;
@@ -47,12 +52,50 @@ contextBridge.exposeInMainWorld('sableElectron', {
       ipcRenderer.removeListener('sable-call-shortcut', listener);
     };
   },
+  showNotification: (request: DesktopNotificationRequest) =>
+    ipcRenderer.invoke('sable-notification-show', request) as Promise<ShownDesktopNotification>,
+  closeNotification: (id: number) => {
+    ipcRenderer.send('sable-notification-close', id);
+  },
+  notificationsInhibited: () =>
+    ipcRenderer.invoke('sable-notification-inhibited') as Promise<boolean>,
+  setNotificationSound: (wav: ArrayBuffer | null) =>
+    ipcRenderer.invoke('sable-notification-sound', wav) as Promise<void>,
+  onNotificationEvent: (callback: (event: DesktopNotificationEvent) => void) => {
+    const listener = (_event: IpcRendererEvent, value: DesktopNotificationEvent) => {
+      callback(value);
+    };
+    ipcRenderer.on('sable-notification-event', listener);
+    return () => {
+      ipcRenderer.removeListener('sable-notification-event', listener);
+    };
+  },
   platform: process.platform,
   systemVersion: process.getSystemVersion(),
   screenAudioAvailable: process.argv.includes('--sable-screen-audio'),
   autostartAvailable: process.argv.includes('--sable-autostart'),
+  wayland: process.argv.includes('--sable-wayland'),
   setBadge: (count: number, overlay: string | null) =>
     ipcRenderer.invoke('sable-badge', count, overlay) as Promise<void>,
+  setTaskbarProgress: (progress: number, mode: 'normal' | 'error') => {
+    ipcRenderer.send('sable-taskbar-progress', progress, mode);
+  },
+  keepDisplayAwake: (on: boolean) => {
+    ipcRenderer.send('sable-keep-display-awake', on);
+  },
+  onCaptureApps: (callback: (running: boolean) => void) => {
+    const listener = (_event: IpcRendererEvent, running: boolean) => {
+      callback(running);
+    };
+    ipcRenderer.on('sable-capture-apps', listener);
+    ipcRenderer.send('sable-capture-apps-watch', true);
+    return () => {
+      ipcRenderer.removeListener('sable-capture-apps', listener);
+      ipcRenderer.send('sable-capture-apps-watch', false);
+    };
+  },
+  setShellMenu: (entries: unknown) =>
+    ipcRenderer.invoke('sable-shell-menu', entries) as Promise<void>,
   requestAttention: () => {
     ipcRenderer.send('sable-request-attention');
   },
@@ -68,11 +111,6 @@ contextBridge.exposeInMainWorld('sableElectron', {
       ipcRenderer.removeListener('sable-system-time-format-changed', listener);
     };
   },
-  gpuVideoStatus: () =>
-    ipcRenderer.invoke('sable-gpu-video-status') as Promise<{
-      encode: string;
-      decode: string;
-    } | null>,
   applyWindowSettings: (settings: unknown) =>
     ipcRenderer.invoke('sable-apply-window-settings', settings) as Promise<{
       trayAvailable: boolean;
@@ -90,15 +128,6 @@ contextBridge.exposeInMainWorld('sableElectron', {
     ipcRenderer.send('sable-window-close');
   },
   isWindowMaximized: () => ipcRenderer.invoke('sable-window-is-maximized') as Promise<boolean>,
-  onWindowHiddenToTray: (callback: () => void) => {
-    const listener = () => {
-      callback();
-    };
-    ipcRenderer.on('sable-window-hidden-to-tray', listener);
-    return () => {
-      ipcRenderer.removeListener('sable-window-hidden-to-tray', listener);
-    };
-  },
   onWindowMaximized: (callback: (maximized: boolean) => void) => {
     const listener = (_event: IpcRendererEvent, maximized: boolean) => {
       callback(maximized);

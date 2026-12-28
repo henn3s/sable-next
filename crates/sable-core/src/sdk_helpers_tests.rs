@@ -14,7 +14,7 @@ use matrix_sdk_ui::{
 use serde_json::json;
 use wiremock::{
     Mock, ResponseTemplate,
-    matchers::{method, path, path_regex},
+    matchers::{method, path, path_regex, query_param},
 };
 
 use crate::{
@@ -229,6 +229,63 @@ async fn post_photos_may_exceed_the_thumbnail_cap() {
         .await;
     let bundles = crate::link_previews::bundled_link_previews(&previews, &images, true).unwrap();
     assert_eq!(bundles[0]["og:image"], "mxc://example.org/persistent");
+}
+
+#[tokio::test]
+async fn sending_keeps_the_images_ready_in_time_and_leaves_out_a_slow_one() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let room_id = room_id!("!preview:example.org");
+    server.sync_joined_room(&client, room_id).await;
+    server
+        .mock_authenticated_media_config()
+        .ok_default()
+        .mount()
+        .await;
+    server.mock_room_state_encryption().plain().mount().await;
+    let images = [("a", 350), ("b", 350), ("c", 350), ("slow", 30_000)];
+    for (image, delay) in images {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/_matrix/client/v1/media/download/example.org/{image}"
+            )))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_bytes(b"image")
+                    .set_delay(std::time::Duration::from_millis(delay)),
+            )
+            .mount(server.server())
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/_matrix/media/v3/upload"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "content_uri": "mxc://example.org/persistent",
+        })))
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+    let session = core.signed_in().unwrap();
+    let previews = images.map(|(image, _)| {
+        crate::link_previews::url_preview(
+            format!("https://example.org/{image}"),
+            &json!({ "og:title": image, "og:image": format!("mxc://example.org/{image}") }),
+        )
+        .unwrap()
+    });
+
+    let started = std::time::Instant::now();
+    let sent = session
+        .send_preview_images(&room_id.to_owned(), &previews)
+        .await;
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    let mut sent: Vec<_> = sent.into_keys().collect();
+    sent.sort_unstable();
+    assert_eq!(
+        sent,
+        ["a", "b", "c"].map(|image| format!("mxc://example.org/{image}"))
+    );
 }
 
 async fn core_with_events(
@@ -1908,7 +1965,7 @@ async fn scheduled_listing_refreshes_credentials_and_omits_finalized_events() {
         .expect(1)
         .mount(server.server())
         .await;
-    let pending = json!({"delay_id": "pending", "room_id": "!room:example.org", "type": "m.room.message", "content": {"msgtype": "m.text", "body": "later", "format": "org.matrix.custom.html", "formatted_body": "<b>later</b>"}, "delay": 5000, "running_since": 1000});
+    let pending = json!({"delay_id": "pending", "room_id": "!room:example.org", "type": "m.room.message", "content": {"msgtype": "m.text", "body": "later", "format": "org.matrix.custom.html", "formatted_body": "<b>later</b>", "m.relates_to": {"m.in_reply_to": {"event_id": "$parent"}}}, "delay": 5000, "running_since": 1000});
     let mut finalized = pending.clone();
     finalized["delay_id"] = json!("done");
     finalized["finalised_ts"] = json!(6000);
@@ -1928,6 +1985,11 @@ async fn scheduled_listing_refreshes_credentials_and_omits_finalized_events() {
     assert_eq!(messages.len(), 1);
     assert_eq!(messages[0].delay_id, "pending");
     assert_eq!(messages[0].body, "later");
+    assert_eq!(
+        messages[0].in_reply_to.as_deref(),
+        Some(matrix_sdk::ruma::event_id!("$parent"))
+    );
+    assert!(messages[0].silent_reply);
 }
 
 #[tokio::test]
@@ -1974,8 +2036,12 @@ async fn scheduled_attachments_keep_the_spoiler_on_the_wire() {
             size: 7,
             info: None,
             spoiler: true,
+            alt: None,
             delay_ms: 1000,
             persona: None,
+            in_reply_to: None,
+            silent_reply: false,
+            thread_root: None,
         })
         .await
         .unwrap();
@@ -2253,15 +2319,24 @@ async fn an_unencrypted_dm_request_reuses_an_unencrypted_dm() {
     assert_eq!(found, room_id.as_str());
 }
 
-#[tokio::test]
-async fn a_new_dm_makes_the_invitee_a_creator() {
-    let server = MatrixMockServer::new().await;
-    let client = server.client_builder().build().await;
+async fn mock_dm_with_bob(server: &MatrixMockServer) {
     Mock::given(method("GET"))
         .and(path("/_matrix/client/v3/profile/@bob:example.org"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
         .mount(server.server())
         .await;
+    Mock::given(method("PUT"))
+        .and(path_regex(r"/account_data/m\.direct$"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(server.server())
+        .await;
+}
+
+#[tokio::test]
+async fn a_new_dm_makes_the_invitee_a_creator() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    mock_dm_with_bob(&server).await;
     Mock::given(method("POST"))
         .and(path("/_matrix/client/v3/createRoom"))
         .and(wiremock::matchers::body_partial_json(json!({
@@ -2273,9 +2348,40 @@ async fn a_new_dm_makes_the_invitee_a_creator() {
         .expect(1)
         .mount(server.server())
         .await;
-    Mock::given(method("PUT"))
-        .and(path_regex(r"/account_data/m\.direct$"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+    let core = core(&server, client).await;
+    let params: crate::api::rooms::CreateDmParams =
+        serde_json::from_value(json!({"user_id": "@bob:example.org", "encrypt_new": false}))
+            .unwrap();
+    let created = core.run(params).await.unwrap();
+    assert_eq!(created, "!new-dm:example.org");
+}
+
+#[tokio::test]
+async fn messaging_a_user_skips_a_group_dm_they_are_in() {
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    let group = room_id!("!group-dm:example.org");
+    server
+        .mock_sync()
+        .ok_and_run(&client, |builder| {
+            builder
+                .add_joined_room(JoinedRoomBuilder::new(group))
+                .add_custom_global_account_data(json!({
+                    "type": "m.direct",
+                    "content": {
+                        "@bob:example.org": [group],
+                        "@carol:example.org": [group]
+                    }
+                }));
+        })
+        .await;
+    mock_dm_with_bob(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/_matrix/client/v3/createRoom"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"room_id": "!new-dm:example.org"})),
+        )
+        .expect(1)
         .mount(server.server())
         .await;
     let core = core(&server, client).await;
@@ -2737,6 +2843,7 @@ async fn sticker_previews_prefer_the_persisted_thumbnail_over_the_original() {
         .and(path(
             "/_matrix/client/v1/media/thumbnail/example.org/preview",
         ))
+        .and(query_param("animated", "true"))
         .respond_with(ResponseTemplate::new(200).set_body_bytes(thumbnail.clone()))
         .expect(1)
         .mount(server.server())
@@ -2927,6 +3034,60 @@ async fn large_cached_photos_do_not_replace_plain_thumbnails() {
         session.fetch_media(source, 0, 0, false).await.unwrap(),
         original
     );
+}
+
+#[tokio::test]
+async fn a_reaction_sound_stops_downloading_past_its_size_limit() {
+    use base64::Engine as _;
+
+    let server = MatrixMockServer::new().await;
+    let client = server
+        .client_builder()
+        .server_versions(vec![MatrixVersion::V1_11])
+        .build()
+        .await;
+    for (name, size) in [("horn", 1_000_000), ("huge", 1_000_001)] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/_matrix/client/v1/media/download/example.org/{name}"
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![7_u8; size]))
+            .expect(1)
+            .mount(server.server())
+            .await;
+    }
+    let core = core(&server, client.clone()).await;
+    let session = core.signed_in().unwrap();
+
+    let sound = session
+        .call_reaction_sound("mxc://example.org/horn".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(
+        base64::engine::general_purpose::STANDARD
+            .decode(sound)
+            .unwrap(),
+        vec![7_u8; 1_000_000]
+    );
+
+    let huge = "mxc://example.org/huge";
+    session
+        .call_reaction_sound(huge.to_owned())
+        .await
+        .unwrap_err();
+    let request = matrix_sdk::media::MediaRequestParameters {
+        source: ruma::events::room::MediaSource::Plain(huge.into()),
+        format: matrix_sdk::media::MediaFormat::File,
+    };
+    let stored = client
+        .media_store()
+        .lock()
+        .await
+        .unwrap()
+        .get_media_content(&request)
+        .await
+        .unwrap();
+    assert_eq!(stored, None);
 }
 
 #[tokio::test]
@@ -3886,7 +4047,7 @@ async fn an_approved_oauth_identity_reset_completes_its_session() {
 
 #[tokio::test]
 async fn profile_updates_send_the_chosen_msc4466_propagation() {
-    use wiremock::matchers::{path_regex, query_param, query_param_is_missing};
+    use wiremock::matchers::{path_regex, query_param_is_missing};
 
     const PROPAGATE_TO: &str = "computer.gingershaped.msc4466.propagate_to";
     async fn expect_put(
@@ -5652,6 +5813,7 @@ async fn room_creation_declares_and_invites_additional_creators() {
         room_version: Some("12".to_owned()),
         join_rule: None,
         federate: true,
+        is_direct: false,
         predecessor: None,
     })
     .await
@@ -5671,6 +5833,65 @@ async fn room_creation_declares_and_invites_additional_creators() {
             "@carol:example.org"
         ])
     );
+}
+
+#[tokio::test]
+async fn inviting_as_direct_marks_the_create_request_and_the_room_as_a_dm() {
+    use matrix_sdk::ruma::user_id;
+    use wiremock::matchers::body_partial_json;
+
+    let server = MatrixMockServer::new().await;
+    let client = server.client_builder().build().await;
+    Mock::given(method("POST"))
+        .and(path("/_matrix/client/v3/createRoom"))
+        .and(body_partial_json(json!({
+            "is_direct": true,
+            "invite": ["@bob:example.org"],
+        })))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "room_id": "!new:example.org" })),
+        )
+        .expect(1)
+        .mount(server.server())
+        .await;
+    Mock::given(method("GET"))
+        .and(path_regex(
+            r"/_matrix/client/v3/user/.*/account_data/m.direct",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(server.server())
+        .await;
+    Mock::given(method("PUT"))
+        .and(path_regex(
+            r"/_matrix/client/v3/user/.*/account_data/m.direct",
+        ))
+        .and(body_partial_json(
+            json!({ "@bob:example.org": ["!new:example.org"] }),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(server.server())
+        .await;
+    let core = core(&server, client).await;
+
+    core.run(crate::api::rooms::CreateParams {
+        name: Some("General".to_owned()),
+        topic: None,
+        kind: RoomKind::Text,
+        public: false,
+        encrypted: false,
+        invite: vec![user_id!("@bob:example.org").to_owned()],
+        additional_creators: Vec::new(),
+        parent_space: None,
+        alias: None,
+        room_version: None,
+        join_rule: None,
+        federate: true,
+        is_direct: true,
+        predecessor: None,
+    })
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -5708,6 +5929,7 @@ async fn a_room_created_in_a_space_names_it_as_its_canonical_parent() {
         room_version: None,
         join_rule: None,
         federate: true,
+        is_direct: false,
         predecessor: None,
     })
     .await

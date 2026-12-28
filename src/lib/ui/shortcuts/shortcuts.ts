@@ -4,6 +4,7 @@ export type ShortcutId =
   | 'app.searchMessages'
   | 'app.openBookmarks'
   | 'app.createRoom'
+  | 'app.toggleStreamerMode'
   | 'app.showShortcuts'
   | 'app.openSettings'
   | 'navigation.openRoomSearch'
@@ -103,6 +104,12 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     binding: 'mod+shift+n',
   },
   {
+    id: 'app.toggleStreamerMode',
+    labelKey: 'shortcuts.toggleStreamerMode',
+    category: 'general',
+    binding: 'mod+shift+u',
+  },
+  {
     id: 'app.showShortcuts',
     labelKey: 'shortcuts.showShortcuts',
     category: 'general',
@@ -113,6 +120,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     labelKey: 'shortcuts.openSettings',
     category: 'general',
     binding: 'mod+,',
+    allowInEditable: true,
   },
   {
     id: 'navigation.previousRoom',
@@ -208,13 +216,13 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'room.markRead',
     labelKey: 'shortcuts.markRead',
     category: 'room',
-    binding: 'shift+escape',
+    binding: 'escape',
   },
   {
     id: 'room.markAllRead',
     labelKey: 'shortcuts.markAllRead',
     category: 'room',
-    binding: 'mod+shift+escape',
+    binding: 'shift+escape',
   },
   {
     id: 'room.close',
@@ -350,7 +358,7 @@ export const SHORTCUTS: readonly ShortcutDefinition[] = [
     id: 'composer.spoiler',
     labelKey: 'composer.spoiler',
     category: 'composer',
-    binding: 'mod+h',
+    binding: 'mod+l',
     allowInEditable: true,
   },
   {

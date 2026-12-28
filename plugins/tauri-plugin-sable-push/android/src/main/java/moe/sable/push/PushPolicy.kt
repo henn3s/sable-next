@@ -10,6 +10,10 @@ internal class PushPolicy(context: Context) {
         get() = prefs.getBoolean("enabled", true)
         set(value) = prefs.edit().putBoolean("enabled", value).apply()
 
+    var showNames: Boolean
+        get() = prefs.getBoolean("show-names", true)
+        set(value) = prefs.edit().putBoolean("show-names", value).apply()
+
     var showContent: Boolean
         get() = prefs.getBoolean("show-content", false)
         set(value) = prefs.edit().putBoolean("show-content", value).apply()
@@ -17,10 +21,6 @@ internal class PushPolicy(context: Context) {
     var showEncryptedContent: Boolean
         get() = prefs.getBoolean("show-encrypted", false)
         set(value) = prefs.edit().putBoolean("show-encrypted", value).apply()
-
-    var notificationSounds: Boolean
-        get() = prefs.getBoolean("sounds", true)
-        set(value) = prefs.edit().putBoolean("sounds", value).apply()
 
     var notifyOnce: Boolean
         get() = prefs.getBoolean("notify-once", true)

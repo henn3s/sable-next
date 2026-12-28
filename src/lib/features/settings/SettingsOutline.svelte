@@ -17,7 +17,7 @@
   style:--outline-index={Math.max(0, activeIndex)}
 >
   {#each outline.entries as entry (entry.id)}
-    {@const active = entry.id === outline.activeId}
+    {const active = $derived(entry.id === outline.activeId)}
     <li>
       <a
         href={`#${entry.id}`}
@@ -28,8 +28,10 @@
 
           event.preventDefault();
           outline.jump(entry.id);
-        }}>{entry.label}</a
+        }}
       >
+        {entry.label}
+      </a>
     </li>
   {/each}
 </ul>

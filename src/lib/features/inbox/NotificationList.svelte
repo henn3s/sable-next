@@ -298,8 +298,10 @@
         size="small"
         onclick={() => {
           void feed.backfill(includeRead).then(() => feed.load(filter, includeRead, size));
-        }}>{i18n.t('common.tryAgain')}</Button
+        }}
       >
+        {i18n.t('common.tryAgain')}
+      </Button>
     </div>
   {/if}
   {#if rows.length === 0 && unlisted.length === 0}
@@ -313,7 +315,7 @@
   {:else}
     <ul class="feed">
       {#each groups as group (group.roomId)}
-        {@const name = roomList.labelFor(group.roomId)}
+        {const name = $derived(roomList.labelFor(group.roomId))}
         <InboxFeedRow
           compact
           roomId={group.roomId}
@@ -384,15 +386,17 @@
                 onclick={(event) => {
                   const element = event.currentTarget.closest('li');
                   if (element) void markRead(group.latest, element);
-                }}><ChecksIcon /></IconButton
+                }}
               >
+                <ChecksIcon />
+              </IconButton>
             {/if}
           {/snippet}
         </InboxFeedRow>
       {/each}
       {#each unlisted as room (room.room_id)}
-        {@const name = roomList.labelFor(room.room_id)}
-        {@const counts = roomList.badgeUnreadFor(room)}
+        {const name = $derived(roomList.labelFor(room.room_id))}
+        {const counts = $derived(roomList.badgeUnreadFor(room))}
         <InboxFeedRow
           compact
           roomId={room.room_id}
@@ -414,8 +418,10 @@
               size="small"
               disabled={marking.has(room.room_id)}
               label={i18n.t('inbox.markRead', { room: name })}
-              onclick={() => void markRoomRead(room.room_id)}><ChecksIcon /></IconButton
+              onclick={() => void markRoomRead(room.room_id)}
             >
+              <ChecksIcon />
+            </IconButton>
           {/snippet}
         </InboxFeedRow>
       {/each}

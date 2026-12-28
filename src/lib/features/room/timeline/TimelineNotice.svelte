@@ -3,7 +3,7 @@
   import PushPinIcon from 'phosphor-svelte/lib/PushPinIcon';
   import PushPinSlashIcon from 'phosphor-svelte/lib/PushPinSlashIcon';
 
-  import type { MemberView, TimelineItemView } from '#src/generated/protocol';
+  import type { TimelineItemView } from '#src/generated/protocol';
 
   import { i18n } from '#lib/i18n.js';
   import { reactionKey } from '#lib/model/model.js';
@@ -23,12 +23,8 @@
   import '#lib/ui/primitives/text-button.css';
   import { stateEventIcon } from './state-event-icon';
   import { reactionSource } from './state-event-text';
-  import {
-    isEditEvent,
-    redactionTarget,
-    relationOf,
-    type TimelineEventIndex,
-  } from './timeline-event-index';
+  import { isEditEvent, redactionTarget, relationOf } from './timeline-event-index';
+  import { useTimelineRoom } from './timeline-room';
   import { formatDate, formatFullTimestamp, formatMessageTimestamp } from '#lib/ui/date-time.js';
 
   const MAX_PIN_PREVIEWS = 4;
@@ -36,24 +32,18 @@
   interface Props {
     item: TimelineItemView;
     unreadCount: number;
-    roomId?: string;
-    events?: TimelineEventIndex;
-    members?: readonly MemberView[];
-    currentUserId?: string | null;
-    onSenderProfile?: (userId: string, anchor: HTMLElement) => void;
     onJumpToEvent?: (eventId: string) => void;
+    alignEnd?: boolean;
   }
 
-  let {
-    item,
-    unreadCount,
-    roomId = '',
-    events,
-    members = [],
-    currentUserId = null,
-    onSenderProfile,
-    onJumpToEvent,
-  }: Props = $props();
+  let { item, unreadCount, onJumpToEvent, alignEnd = false }: Props = $props();
+  const markerId = $props.id();
+  const room = useTimelineRoom();
+  const roomId = $derived(room.roomId);
+  const events = $derived(room.events);
+  const members = $derived(room.members);
+  const currentUserId = $derived(room.currentUserId);
+  const onSenderProfile = $derived(room.callbacks.onSenderProfile);
   const openRules = hasRoomRulesOpener() ? useRoomRulesOpener() : null;
   let peekOpen = $state(false);
   let redactedText = $derived.by(() => {
@@ -169,9 +159,9 @@
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
     {#if openRules && item.content.kind === 'state_event' && item.content.change?.kind === 'room_rules' && !item.content.change.removed}
-      <button type="button" class="text-button rules-view" onclick={openRules}
-        >{i18n.t('timeline.roomRulesView')}</button
-      >
+      <button type="button" class="text-button rules-view" onclick={openRules}>
+        {i18n.t('timeline.roomRulesView')}
+      </button>
     {/if}
     {@render stateTime()}
   </p>
@@ -210,20 +200,26 @@
     {@render stateTime()}
   </p>
 {:else if hiddenTarget !== null}
-  {#if targetAbove}{@render targetDetail(hiddenTarget)}{/if}
-  <p class="state">
-    {@render stateGutter()}
-    <StateEventText
-      {item}
-      {members}
-      {onSenderProfile}
-      reaction={customReaction ? reactionImageContent : undefined}
-    />
-    {@render stateTime()}
-  </p>
-  {#if !targetAbove}{@render targetDetail(hiddenTarget)}{/if}
+  {const centerIcon = $derived(
+    preferences.layout !== 'compact' && preferences.replyPreviewStyle === 'compact'
+  )}
+  <div class={{ 'center-icon': centerIcon }}>
+    {#if centerIcon}{@render stateGutter()}{/if}
+    {#if targetAbove}{@render targetDetail(hiddenTarget)}{/if}
+    <p class="state">
+      {#if !centerIcon}{@render stateGutter()}{/if}
+      <StateEventText
+        {item}
+        {members}
+        {onSenderProfile}
+        reaction={customReaction ? reactionImageContent : undefined}
+      />
+      {@render stateTime()}
+    </p>
+    {#if !targetAbove}{@render targetDetail(hiddenTarget)}{/if}
+  </div>
 {:else if item.content.kind === 'hidden_event'}
-  {@const raw = item.content.content}
+  {const raw = $derived(item.content.content)}
   <p class="state">
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
@@ -242,7 +238,7 @@
     </div>
   {/if}
 {:else if item.content.kind === 'call_invite' || item.content.kind === 'verification_request' || item.content.kind === 'cute' || item.content.kind === 'malformed'}
-  <p class="state">
+  <p class={['state', { 'align-end': alignEnd }]}>
     {@render stateGutter()}
     <StateEventText {item} {members} {onSenderProfile} />
     {@render stateTime()}
@@ -250,9 +246,9 @@
 {:else if item.content.kind === 'unsupported'}
   <p class="state">
     {@render stateGutter()}
-    <span class="state-text"
-      >{i18n.t('timeline.unsupported', { description: item.content.description })}</span
-    >
+    <span class="state-text">
+      {i18n.t('timeline.unsupported', { description: item.content.description })}
+    </span>
     {@render stateTime()}
   </p>
 {:else if item.content.kind === 'date_divider'}
@@ -261,11 +257,13 @@
   <p class="separator">{i18n.t('timeline.start')}</p>
 {:else if item.content.kind === 'read_marker'}
   {#if unreadCount > 0}
-    <p class="unread">
-      <span>{i18n.t('timeline.unreadCount', { count: unreadCount })}</span>
-    </p>
+    <article class="unread" aria-labelledby={markerId}>
+      <span id={markerId}>{i18n.t('timeline.unreadCount', { count: unreadCount })}</span>
+    </article>
   {:else}
-    <p class="read-marker"><span>{i18n.t('timeline.readMarker')}</span></p>
+    <article class="read-marker" aria-labelledby={markerId}>
+      <span id={markerId}>{i18n.t('timeline.readMarker')}</span>
+    </article>
   {/if}
 {/if}
 
@@ -330,6 +328,14 @@
     white-space: nowrap;
   }
 
+  .state.align-end {
+    flex-direction: row-reverse;
+  }
+
+  .state.align-end .state-time {
+    margin-inline: 0 auto;
+  }
+
   .state :global(.state-event-text),
   .state-text {
     min-width: 0;
@@ -351,6 +357,22 @@
   .state-detail.target-above,
   .state-detail:has(:global(.target-connected)) {
     padding-block: 0;
+  }
+
+  .center-icon {
+    column-gap: var(--timeline-row-gap);
+    display: grid;
+    grid-template-columns: var(--avatar-size-small) minmax(0, 1fr);
+  }
+
+  .center-icon > .state-icon {
+    align-self: center;
+    grid-row: span 2;
+    translate: none;
+  }
+
+  .center-icon > .state-detail {
+    margin-inline-start: 0;
   }
 
   .state :global(.state-emote) {

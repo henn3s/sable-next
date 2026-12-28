@@ -2,6 +2,7 @@
   import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
 
   import { i18n } from '#lib/i18n.js';
+  import { preferences } from '#lib/settings/preferences.svelte.js';
   import '#lib/ui/primitives/menu.css';
   import './timeline-highlight.css';
   import MessageActions from '../messages/MessageActions.svelte';
@@ -13,39 +14,27 @@
   let {
     item,
     unreadCount = 0,
-    roomId = '',
     highlighted = false,
-    onSenderProfile,
-    currentUserId = null,
-    onToggleReaction,
-    onReply,
-    onCancelContext,
-    onOpenThread,
-    onEdit,
-    onDelete,
-    onCopyLink,
-    onMarkUnread,
-    canRedactOwn = true,
-    canRedactOthers = false,
-    canPin = true,
     selected = false,
     editing = false,
     preview = false,
     loadPreviewProfile = false,
-    members = [],
     onJumpToEvent,
-    events,
-    onMenuOpenChange,
     overrideCosmetics = null,
-    onSwipeMembers,
+    layout,
+    alignOwn,
   }: TimelineItemProps = $props();
+
+  const labelId = $props.id();
+  const alignEnd = $derived(
+    item.content.kind === 'cute' &&
+      item.is_own &&
+      (layout ?? preferences.layout) === 'bubble' &&
+      (alignOwn ?? preferences.alignOwnMessages)
+  );
 
   const row = new TimelineRow(() => ({
     item,
-    roomId,
-    canPin,
-    canRedactOwn,
-    canRedactOthers,
     preview,
     loadPreviewProfile,
     selected,
@@ -54,26 +43,23 @@
     replySender: null,
     hasLinkPreviews: item.link_previews_removed !== true && item.bundled_link_previews.length > 0,
     linkPreviews: [],
-    onToggleReaction,
-    onMarkUnread,
-    onReply,
-    onCancelContext,
-    onEdit,
-    onDelete,
-    onOpenThread,
-    onCopyLink,
-    onMenuOpenChange,
-    onSwipeMembers,
   }));
+  const { room } = row;
 </script>
 
 <article
   class={[
     'message',
     'event-row',
-    { highlighted, selecting: row.selecting, 'multi-selected': row.multiSelected },
+    {
+      highlighted,
+      selecting: row.selecting,
+      'multi-selected': row.multiSelected,
+      'align-end': alignEnd,
+    },
   ]}
   data-selected={selected ? 'true' : undefined}
+  aria-labelledby={labelId}
   data-multi-selected={row.multiSelected ? 'true' : undefined}
   style:--sender-name-color={row.senderColors.nameColor}
   style:--name-color-on-light={row.senderColors.nameColorLight ?? undefined}
@@ -120,28 +106,21 @@
       {...row.actions}
     />
   {/if}
-  <TimelineNotice
-    {item}
-    {unreadCount}
-    {roomId}
-    {events}
-    {members}
-    {currentUserId}
-    {onSenderProfile}
-    {onJumpToEvent}
-  />
+  <div id={labelId}>
+    <TimelineNotice {item} {unreadCount} {onJumpToEvent} {alignEnd} />
+  </div>
   {#if item.reactions.length > 0}
     <div class="event-reactions">
       <span class="event-rail" aria-hidden="true"></span>
       <MessageReactions
         reactions={item.reactions}
         eventId={item.event_id}
-        {currentUserId}
-        {members}
-        {roomId}
+        currentUserId={room.currentUserId}
+        members={room.members}
+        roomId={room.roomId}
         actionable={row.actionable}
         onReact={row.actions.onReact}
-        {onToggleReaction}
+        onToggleReaction={room.callbacks.onToggleReaction}
         onViewReactions={(key: string) => {
           row.dialogs.open(item, { kind: 'reactions', active: key });
         }}
@@ -192,6 +171,10 @@
 
   .event-rail {
     flex: 0 0 var(--avatar-size-small);
+  }
+
+  .align-end .event-reactions {
+    flex-direction: row-reverse;
   }
 
   .message:focus-within :global(.message-actions) {

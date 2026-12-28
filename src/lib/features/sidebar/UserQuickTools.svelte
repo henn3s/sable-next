@@ -12,6 +12,7 @@
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { paletteState } from '#lib/ui/shortcuts/palette-state.svelte.js';
+  import { raiseKeyboardForNextField } from '#lib/ui/keyboard-reset.js';
   import Tooltip from '#lib/ui/primitives/Tooltip.svelte';
   import UnreadBadge from '#lib/ui/primitives/UnreadBadge.svelte';
   import BellIcon from 'phosphor-svelte/lib/BellIcon';
@@ -109,7 +110,10 @@
       type="button"
       class="quick-tool {toolClass} nav-tab nav-tab-outlined selection-layer"
       aria-label={i18n.t('shortcuts.paletteTitle')}
-      onclick={() => (paletteState.open = true)}
+      onclick={() => {
+        raiseKeyboardForNextField();
+        paletteState.open = true;
+      }}
     >
       <span class="nav-tab-hit-area" aria-hidden="true"></span>
       <span class="tool-icon" aria-hidden="true"><ListMagnifyingGlassIcon /></span>
@@ -127,8 +131,8 @@
   >
     <div class="mobile-tools-row">
       {#each mobileTools as item (item.label)}
-        {@const toolActive = isToolActive(item.href)}
-        {@const href = item.href}
+        {const toolActive = $derived(isToolActive(item.href))}
+        {const href = $derived(item.href)}
         <div class="mobile-tool-slot">
           <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
           <a
@@ -141,9 +145,9 @@
             aria-current={toolActive ? 'page' : undefined}
             draggable="false"
           >
-            <span class="mobile-icon" aria-hidden="true"
-              ><item.icon weight={toolActive ? 'fill' : 'regular'} /></span
-            >
+            <span class="mobile-icon" aria-hidden="true">
+              <item.icon weight={toolActive ? 'fill' : 'regular'} />
+            </span>
             {#if item.href === '/inbox'}
               <UnreadBadge counts={inboxCounts} aria-hidden="true" />
             {/if}
@@ -164,7 +168,7 @@
     <AlertListButton mode="compact" />
     {@render roomSwitcher('compact-tool nav-tab-side', 'right')}
     {#each desktopTools as item (item.href)}
-      {@const toolActive = isToolActive(item.href)}
+      {const toolActive = $derived(isToolActive(item.href))}
       {#snippet trigger({ props }: { props: Record<string, unknown> })}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
         <a
@@ -180,9 +184,9 @@
           draggable="false"
         >
           <span class="nav-tab-hit-area" aria-hidden="true"></span>
-          <span class="tool-icon" aria-hidden="true"
-            ><item.icon weight={toolActive ? 'fill' : 'regular'} /></span
-          >
+          <span class="tool-icon" aria-hidden="true">
+            <item.icon weight={toolActive ? 'fill' : 'regular'} />
+          </span>
           {#if item.href === '/inbox'}
             <UnreadBadge counts={inboxCounts} aria-hidden="true" />
           {/if}
@@ -200,7 +204,7 @@
       <AlertListButton mode="desktop" />
       {@render roomSwitcher('desktop-tool nav-tab-bottom', 'top')}
       {#each desktopTools as item (item.href)}
-        {@const toolActive = isToolActive(item.href)}
+        {const toolActive = $derived(isToolActive(item.href))}
         {#snippet trigger({ props }: { props: Record<string, unknown> })}
           <!-- eslint-disable svelte/no-navigation-without-resolve -- quick tool hrefs are built with resolve() -->
           <a
@@ -216,9 +220,9 @@
             draggable="false"
           >
             <span class="nav-tab-hit-area" aria-hidden="true"></span>
-            <span class="tool-icon" aria-hidden="true"
-              ><item.icon weight={toolActive ? 'fill' : 'regular'} /></span
-            >
+            <span class="tool-icon" aria-hidden="true">
+              <item.icon weight={toolActive ? 'fill' : 'regular'} />
+            </span>
             {#if item.href === '/inbox'}
               <UnreadBadge counts={inboxCounts} aria-hidden="true" />
             {/if}
@@ -244,7 +248,9 @@
     box-sizing: border-box;
     color: var(--surface-on-container);
     display: flex;
-    flex: 0 0 calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--space-200) var(--space-300);
     justify-content: space-between;
     min-height: calc(var(--sidebar-footer-height) + var(--edge-inset-bottom));
     padding: 0 var(--space-300) var(--edge-inset-bottom);
@@ -252,7 +258,8 @@
 
   .desktop-tool-actions {
     display: flex;
-    gap: var(--space-300);
+    flex-wrap: wrap;
+    gap: var(--space-200) var(--space-300);
   }
 
   .compact-tools {

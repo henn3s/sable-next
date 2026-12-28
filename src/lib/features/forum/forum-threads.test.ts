@@ -132,6 +132,7 @@ test('an own attachment post is edited through its caption', () => {
     is_own: true,
     content: {
       kind: 'file',
+      edited: false,
       filename: 'main.rs',
       caption: 'the code',
       html: null,
@@ -495,6 +496,7 @@ test('takes the thumbnail from the first image or video of a thread', () => {
     blurhash: null,
     thumbnail: 'mxc://example.org/cat-small',
     spoiler: 'surprise',
+    alt: null,
   };
   const video = { ...image, kind: 'video' as const, thumbnail: null, spoiler: null };
   const threads = collectForumThreads(

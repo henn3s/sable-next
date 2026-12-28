@@ -1,7 +1,7 @@
 import { addPluginListener, invoke, isTauri, type PluginListener } from '@tauri-apps/api/core';
 
 import { deliversNativePush } from './notifications.js';
-import { isAndroid } from './os.js';
+import { isAndroid, isIos } from './os.js';
 
 export interface NativeNotificationTarget {
   userId: string;
@@ -50,7 +50,7 @@ export function setNativeOpenConversation(
   userId: string | null,
   roomId: string | null
 ): Promise<void> {
-  if (!isAndroid()) return Promise.resolve();
+  if (!isAndroid() && !isIos()) return Promise.resolve();
   const next = openConversation.then(() =>
     invoke('set_open_conversation', { userId, roomId }).then(() => undefined)
   );
@@ -73,6 +73,7 @@ export async function dismissNativeReadRoomNotifications(
 
 export interface NativeNotificationPolicy {
   enabled: boolean;
+  names: boolean;
   content: boolean;
   encryptedContent: boolean;
   sounds: boolean;

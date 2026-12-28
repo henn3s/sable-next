@@ -9,6 +9,9 @@
   "searchSharing": {
     "stunServers": []
   },
+  "geocoding": {
+    "serviceUrl": "https://nominatim.openstreetmap.org"
+  },
   "hideCommunityLinks": true,
   "gifs": {
     "provider": "giphy",

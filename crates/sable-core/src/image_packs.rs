@@ -180,9 +180,9 @@ pub fn pack_view(
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::lenient::state_json;
 use crate::tasks::JoinHandleExt as _;
 use futures_util::{StreamExt, future, stream};
-use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::executor::spawn;
 use matrix_sdk::ruma::api::client::state::get_state_events;
 use matrix_sdk::ruma::events::{
@@ -300,12 +300,6 @@ struct RoomPackState {
 }
 
 impl RoomPackState {
-    fn note_legacy(&mut self, pack: &RoomPackEvent) {
-        if pack.event_type == ROOM_EMOTES && !pack.content.is_deleted() {
-            self.legacy.insert(pack.state_key.clone());
-        }
-    }
-
     fn apply(&mut self, pack: RoomPackEvent) {
         if pack.event_type == ROOM_IMAGE_PACK {
             self.packs.insert(pack.state_key.clone(), pack);
@@ -313,8 +307,9 @@ impl RoomPackState {
         }
         if pack.content.is_deleted() {
             self.legacy.remove(&pack.state_key);
+        } else {
+            self.legacy.insert(pack.state_key.clone());
         }
-        self.note_legacy(&pack);
         if self
             .packs
             .get(&pack.state_key)
@@ -362,9 +357,9 @@ fn push_canonical(parents: &mut Vec<SpaceParentEvent>, event: &SpaceParentEvent)
 }
 
 impl SignedIn {
-    pub(crate) fn watch_image_packs(&self, generation: u64) {
+    pub(crate) fn watch_image_packs(&self) {
         let client = self.client();
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
                 let core = core.clone();
@@ -391,19 +386,15 @@ impl SignedIn {
                         );
                     }
                     if matches!(kind.as_deref(), Some(ROOM_EMOTES | ROOM_IMAGE_PACK)) {
-                        core.core().emit_if_current(
-                            generation,
-                            CoreEvent::ImagePacksChanged {
-                                room_id: room.room_id().to_owned(),
-                            },
-                        );
+                        core.emit_if_current(CoreEvent::ImagePacksChanged {
+                            room_id: room.room_id().to_owned(),
+                        });
                     }
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
-        let handle = client.add_event_handler({
+        self.on_event({
             let core = self.clone();
             move |raw: Raw<AnyGlobalAccountDataEvent>| {
                 let core = core.clone();
@@ -424,7 +415,6 @@ impl SignedIn {
                 }
             }
         });
-        self.track_session_handler(client, handle);
 
         let core = self.clone();
         let mut updates = client.subscribe_to_all_room_updates();
@@ -720,13 +710,8 @@ impl SignedIn {
                 })
                 .await?
             {
-                let json = match event {
-                    RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                    RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-                };
-                if let Ok(pack) = serde_json::from_str::<RoomPackEvent>(json.get()) {
-                    stored.note_legacy(&pack);
-                    stored.packs.insert(pack.state_key.clone(), pack);
+                if let Ok(pack) = serde_json::from_str(state_json(event)) {
+                    stored.apply(pack);
                 }
             }
         }
@@ -735,11 +720,7 @@ impl SignedIn {
             .with_open_stores(async || room.get_state_events(StateEventType::SpaceParent).await)
             .await?
         {
-            let json = match event {
-                RawAnySyncOrStrippedState::Sync(raw) => raw.json(),
-                RawAnySyncOrStrippedState::Stripped(raw) => raw.json(),
-            };
-            if let Ok(parent) = serde_json::from_str::<SpaceParentEvent>(json.get()) {
+            if let Ok(parent) = serde_json::from_str(state_json(event)) {
                 push_canonical(&mut stored.canonical_parents, &parent);
             }
         }
@@ -1597,7 +1578,7 @@ mod server_tests {
         let (core, mut events) = Core::new("image-packs", Box::new(MemorySessionStore::default()));
         crate::test_support::sign_in(&core, &server, client.clone()).await;
         let session = core.signed_in().unwrap();
-        session.watch_image_packs(1);
+        session.watch_image_packs();
 
         server
             .sync_room(

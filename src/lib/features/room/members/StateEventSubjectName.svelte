@@ -1,7 +1,5 @@
 <script lang="ts">
   import { useCoreClient } from '#lib/core/context.js';
-  import { i18n } from '#lib/i18n.js';
-  import { UserProfile } from '#lib/profile/user-profile.svelte.js';
 
   import { useSenderColors } from './members.js';
   import SenderName from './SenderName.svelte';
@@ -15,8 +13,8 @@
   let { userId, name, onProfile }: Props = $props();
   const core = useCoreClient();
   const senderColors = useSenderColors();
-  const profile = new UserProfile(core, () => userId);
-  let colors = $derived(senderColors(userId, profile.current));
+  let profile = $derived(core.profile(userId));
+  let colors = $derived(senderColors(userId, profile));
 
   function openProfile(anchor: HTMLElement): void {
     onProfile?.(userId, anchor);
@@ -28,6 +26,6 @@
   {colors}
   nameClass="state-subject"
   compact
-  profileLabel={i18n.t('timeline.senderProfile', { name })}
+  profileLabel={name}
   onProfile={onProfile ? openProfile : undefined}
 />

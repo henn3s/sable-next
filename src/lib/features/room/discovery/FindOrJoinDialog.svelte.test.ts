@@ -27,6 +27,7 @@ vi.mock('#lib/core/context.js');
 import { goto } from '$app/navigation';
 import { core } from '#lib/core/__mocks__/context.js';
 
+import { setPreference } from '#lib/settings/preferences.svelte.js';
 import FindOrJoinDialog from './FindOrJoinDialog.svelte';
 import { findOrJoinState, openFindOrJoin } from '#lib/ui/find-or-join-state.svelte.js';
 
@@ -37,12 +38,15 @@ function preview(overrides: Partial<RoomPreviewView> = {}): RoomPreviewView {
     name: 'Lounge',
     topic: null,
     topic_html: null,
+    topic_preview: null,
     avatar_url: null,
     room_kind: 'text',
     num_joined_members: 3,
     join_rule: 'public',
     state: null,
     via: { type: 'unknown' },
+    encrypted: null,
+    room_version: null,
     ...overrides,
   };
 }
@@ -83,6 +87,20 @@ test('previews a pasted address and joins it', async () => {
   expect(findOrJoinState.open).toBe(false);
 });
 
+test('streamer mode hides the address of a previewed room', async () => {
+  setPreference('streamerMode', true);
+  try {
+    core.rpc.rooms.preview.mockResolvedValue(preview());
+
+    await openWith('#lounge:example.org');
+
+    expect(await screen.findByText('Lounge')).toBeInTheDocument();
+    expect(screen.queryByText('#lounge:example.org')).not.toBeInTheDocument();
+  } finally {
+    setPreference('streamerMode', false);
+  }
+});
+
 test('opens a room the account is already in without joining again', async () => {
   core.rpc.rooms.preview.mockResolvedValue(preview({ state: 'joined' }));
 
@@ -100,6 +118,18 @@ test('sends a knock room to its ask to join page', async () => {
 
   const user = await openWith('#lounge:example.org');
   await user.click(await screen.findByRole('button', { name: 'common.askToJoin' }));
+
+  await vi.waitFor(() => {
+    expect(goto).toHaveBeenCalledWith('/rooms/%23lounge%3Aexample.org');
+  });
+  expect(core.rpc.rooms.join).not.toHaveBeenCalled();
+});
+
+test('opens the room details page without joining', async () => {
+  core.rpc.rooms.preview.mockResolvedValue(preview());
+
+  const user = await openWith('#lounge:example.org');
+  await user.click(await screen.findByRole('button', { name: 'findOrJoin.viewDetails' }));
 
   await vi.waitFor(() => {
     expect(goto).toHaveBeenCalledWith('/rooms/%23lounge%3Aexample.org');

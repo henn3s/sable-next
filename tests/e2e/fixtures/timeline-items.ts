@@ -57,6 +57,7 @@ export function timelineImage(id: string): TimelineItemView {
     ...timelineItem(id, 'History image'),
     content: {
       kind: 'image',
+      edited: false,
       filename: 'History image',
       caption: null,
       html: null,
@@ -71,6 +72,7 @@ export function timelineImage(id: string): TimelineItemView {
       width: 800,
       height: 600,
       spoiler: null,
+      alt: null,
       animated: null,
     },
   };
@@ -100,6 +102,7 @@ export function timelineWideImageWithoutDimensions(id: string): TimelineItemView
     ...timelineItem(id, 'History image'),
     content: {
       kind: 'image',
+      edited: false,
       filename: 'History image',
       caption: null,
       html: null,
@@ -112,6 +115,7 @@ export function timelineWideImageWithoutDimensions(id: string): TimelineItemView
       width: null,
       height: null,
       spoiler: null,
+      alt: null,
       animated: null,
     },
   };

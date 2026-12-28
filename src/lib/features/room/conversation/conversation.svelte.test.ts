@@ -14,6 +14,8 @@ import { ScheduledOriginalKept } from '#lib/features/composer/send-failure.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';
 import { composerSchema } from '#lib/features/composer/editor/schema.js';
 import { SlashError } from '#lib/features/composer/slash-commands.js';
+import { parseJoinAddress } from '#lib/rooms/join-address.js';
+import { findOrJoinState } from '#lib/ui/find-or-join-state.svelte.js';
 import * as runtime from '#lib/config/runtime-config.js';
 
 import * as messagesApi from '#lib/core/api/messages.svelte.js';
@@ -25,6 +27,20 @@ import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 import { testPersona } from '#lib/personas/persona.ts';
 
 const ROOM = '!room:example.org';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearDrafts();
+  for (const key of [
+    'personaProxying',
+    'reuploadGifs',
+    'sedEdits',
+    'inlineEditing',
+    'encryptedUrlPreviews',
+  ] as const) {
+    setPreference(key, false);
+  }
+});
 
 function item(eventId: string, sender: string): TimelineItemView {
   return withRowFields({
@@ -44,7 +60,8 @@ function setup(
   beforeSend?: () => Promise<void>,
   threadRoot: string | null = null,
   canRedactOwn?: () => boolean,
-  findItem?: (eventId: string) => TimelineItemView | undefined
+  findItem?: (eventId: string) => TimelineItemView | undefined,
+  roomId: () => string = () => ROOM
 ) {
   const sendMessage = vi.fn((..._args: unknown[]) => Promise.resolve());
   const editMessage = vi.fn((..._args: unknown[]) => Promise.resolve());
@@ -55,11 +72,8 @@ function setup(
   const sendGif = vi.fn(() => Promise.resolve());
   const sendLocation = vi.fn(() => Promise.resolve());
   const createPoll = vi.fn(() => Promise.resolve());
-  const votePoll = vi.fn(() => Promise.resolve());
-  const endPoll = vi.fn(() => Promise.resolve());
   const sendSticker = vi.fn(() => Promise.resolve());
   const schedule = vi.fn(() => Promise.resolve('delay'));
-  const sendGesture = vi.fn(() => Promise.resolve());
   const toggleReaction = vi.fn(() => Promise.resolve());
   const urlPreview = vi.fn((): Promise<UrlPreviewView | null> => Promise.resolve(null));
   const preparePreviewImages = vi.fn(() => Promise.resolve(null));
@@ -76,11 +90,8 @@ function setup(
         sendGif,
         sendLocation,
         createPoll,
-        votePoll,
-        endPoll,
         sendSticker,
         schedule,
-        sendGesture,
         react: toggleReaction,
         urlPreview,
         preparePreviewImages,
@@ -96,7 +107,7 @@ function setup(
     disabledIn: () => false,
     select: () => Promise.resolve(),
     save: () => Promise.resolve(),
-    load: () => Promise.resolve(),
+    ready: () => Promise.resolve(),
     ...store,
   };
   const personas = {
@@ -114,11 +125,8 @@ function setup(
     sendGif,
     sendLocation,
     createPoll,
-    votePoll,
-    endPoll,
     sendSticker,
     schedule,
-    sendGesture,
     toggleReaction,
     urlPreview,
     preparePreviewImages,
@@ -129,7 +137,7 @@ function setup(
       core,
       personas,
       timeline,
-      roomId: () => ROOM,
+      roomId,
       beforeSend,
       threadRoot,
       canRedactOwn,
@@ -176,7 +184,6 @@ test('quick reactions resume live before choosing the latest message', async () 
     shortcode: null,
     thread_root: null,
     subscription: 7,
-    persona: null,
   });
   expect(fixture.sendMessage).not.toHaveBeenCalled();
 });
@@ -237,7 +244,6 @@ test.each(['message', 'image', 'sticker', 'unable_to_decrypt'] as const)(
       shortcode: null,
       thread_root: null,
       subscription: 7,
-      persona: null,
     });
   }
 );
@@ -260,7 +266,6 @@ test('quick reactions in a thread target its latest message and preserve the sou
     shortcode: null,
     thread_root: '$root',
     subscription: 7,
-    persona: null,
   });
 });
 
@@ -281,7 +286,6 @@ test('toggling an existing custom quick reaction omits its source pack', async (
     shortcode: null,
     thread_root: null,
     subscription: 7,
-    persona: null,
   });
 });
 
@@ -355,7 +359,11 @@ test('a reply notifies the author it answers', async () => {
   expect(sendMessage).toHaveBeenCalledWith(
     ROOM,
     'sure',
-    expect.objectContaining({ in_reply_to: '$one:example.org', silent_reply: false })
+    expect.objectContaining({
+      in_reply_to: '$one:example.org',
+      silent_reply: false,
+      mentions: ['@ana:example.org'],
+    })
   );
 });
 
@@ -400,6 +408,22 @@ test('a sent reply is not restored', async () => {
   await conversation.sendMessage(ROOM, 'sure');
 
   expect(setup(items, '@kris:example.org').conversation.context).toBeNull();
+});
+
+test('/join opens the room preview instead of joining', async () => {
+  const { conversation, sendMessage } = setup([], '@kris:example.org');
+
+  await conversation.sendMessage(
+    ROOM,
+    '/join https://link.sable.moe/#/!abc:example.org?via=one.org'
+  );
+
+  expect(findOrJoinState.open).toBe(true);
+  expect(parseJoinAddress(findOrJoinState.initial)).toEqual({
+    address: '!abc:example.org',
+    via: ['one.org'],
+  });
+  expect(sendMessage).not.toHaveBeenCalled();
 });
 
 test('muting the reply stops the mention', async () => {
@@ -451,6 +475,9 @@ test.each([
     const { conversation } = fixture;
     const file = new File(['picture'], 'picture.png', { type: 'image/png' });
     const mentions = { user_ids: ['@bea:example.org'], room: false };
+    const sentMentions = silentReply
+      ? mentions
+      : { ...mentions, user_ids: [...mentions.user_ids, '@ana:example.org'] };
 
     for (const kind of ['attachment', 'gallery', 'gif', 'location'] as const) {
       conversation.reply('$one:example.org');
@@ -463,7 +490,7 @@ test.each([
           expect.objectContaining({
             inReplyTo: '$one:example.org',
             silentReply,
-            mentions,
+            mentions: sentMentions,
             threadRoot,
           })
         );
@@ -475,7 +502,7 @@ test.each([
           expect.objectContaining({
             inReplyTo: '$one:example.org',
             silentReply,
-            mentions,
+            mentions: sentMentions,
             threadRoot,
           })
         );
@@ -538,6 +565,7 @@ test('a picked GIF is downloaded directly and uploaded to the homeserver', async
   expect(fetched).toHaveBeenCalledWith(gif.mediaUrl, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
+    signal: expect.any(AbortSignal) as AbortSignal,
   });
   expect(fixture.sendGif).not.toHaveBeenCalled();
   const [, file] = fixture.sendAttachment.mock.lastCall as unknown as [string, File];
@@ -742,7 +770,6 @@ test('s/old/new edits your last message when sed edits are on', async () => {
 
   expect(editMessage).toHaveBeenCalledWith(ROOM, '$last', 'two cat', expect.any(Object));
   expect(sendMessage).not.toHaveBeenCalled();
-  setPreference('sedEdits', false);
 });
 
 test('s/old/new is sent as written when sed edits are off', async () => {
@@ -768,7 +795,6 @@ test('s/old/new reports a last message that does not contain the text', async ()
 
   expect(editMessage).not.toHaveBeenCalled();
   expect(sendMessage).not.toHaveBeenCalled();
-  setPreference('sedEdits', false);
 });
 
 test('an edit shows in the timeline only when inline editing is on and the target is text', () => {
@@ -789,7 +815,6 @@ test('an edit shows in the timeline only when inline editing is on and the targe
 
   conversation.clearContext();
   expect(conversation.inlineEdit).toBe(false);
-  setPreference('inlineEditing', false);
 });
 
 test('an inline draft comes back once, for the message it was typed in', () => {
@@ -876,25 +901,6 @@ test('an edit still targets its event after the item leaves the visible timeline
   conversation.edit('$original', 'before');
   await conversation.sendMessage(ROOM, 'after');
   expect(editMessage).toHaveBeenCalledWith(ROOM, '$original', 'after', expect.anything());
-});
-
-test('a pending edit follows its stable timeline ID after sync drops the transaction ID', async () => {
-  const pending = {
-    ...item('local-id', '@kris:example.org'),
-    event_id: null,
-    transaction_id: 'transaction-1',
-  };
-  const items: TimelineItemView[] = [pending];
-  const { conversation, editMessage } = setup(items, '@kris:example.org');
-  conversation.editLast();
-  items[0] = { ...pending, event_id: '$sent', transaction_id: null };
-  await conversation.sendMessage(ROOM, 'corrected');
-  expect(editMessage).toHaveBeenCalledWith(
-    ROOM,
-    '$sent',
-    'corrected',
-    expect.objectContaining({ transaction_id: null })
-  );
 });
 
 test('an edit that changes nothing sends no event', async () => {
@@ -998,13 +1004,6 @@ test('personas off in a room ignore the selection and proxy triggers', async () 
   expect(select).not.toHaveBeenCalled();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  clearDrafts();
-  setPreference('personaProxying', false);
-  setPreference('reuploadGifs', false);
-});
-
 function rescheduling(
   scheduleMessage: () => Promise<unknown> = () => Promise.resolve('$new'),
   cancelScheduledMessage: () => Promise<unknown> = () => Promise.resolve()
@@ -1018,15 +1017,17 @@ function rescheduling(
     calls.push('cancel');
     return cancelScheduledMessage();
   });
+  const attach = vi.fn(() => Promise.resolve('attached'));
   const core = {
     session: { user_id: '@kris:example.org', device_id: 'DEV' },
+    media: { scheduleAttachment: attach },
     rpc: { messages: { schedule: schedule, cancelScheduled: cancel } },
   } as unknown as CoreClient;
   const conversation = new Conversation({
     core,
     personas: {
       personas: [],
-      load: () => Promise.resolve(),
+      ready: () => Promise.resolve(),
       selectionFor: () => null,
       associationFor: () => undefined,
     } as unknown as PersonaStore,
@@ -1034,7 +1035,7 @@ function rescheduling(
     roomId: () => ROOM,
   });
 
-  return { conversation, schedule, cancel, calls };
+  return { conversation, schedule, attach, cancel, calls };
 }
 
 test('saving an edited server-side schedule books the new one before cancelling the old', async () => {
@@ -1048,6 +1049,48 @@ test('saving an edited server-side schedule books the new one before cancelling 
   expect(cancel).toHaveBeenCalledWith({ delay_id: 'old' });
   expect(conversation.context).toBeNull();
   expect(conversation.scheduledRevision).toBe(1);
+});
+
+const REPLY = { kind: 'reply', eventId: '$parent', body: 'question' } as const;
+
+test('a scheduled attachment carries the reply, and its text follows without it', async () => {
+  const { conversation, schedule, attach } = rescheduling();
+  conversation.context = { ...REPLY };
+  const file = new File(['image'], 'later.png', { type: 'image/png' });
+
+  await conversation.schedule(ROOM, 'look', null, Date.now() + 60_000, [{ file }]);
+
+  expect(attach).toHaveBeenCalledWith(
+    ROOM,
+    file,
+    expect.any(Number),
+    expect.objectContaining({ inReplyTo: '$parent' })
+  );
+  expect(schedule).toHaveBeenCalledWith(expect.objectContaining({ in_reply_to: null }));
+  expect(conversation.context).toBeNull();
+});
+
+test('a failed schedule cancels its attachments and brings the reply back', async () => {
+  const { conversation, cancel } = rescheduling(() => Promise.reject(new Error('offline')));
+  conversation.context = { ...REPLY };
+  const file = new File(['image'], 'later.png', { type: 'image/png' });
+
+  await expect(
+    conversation.schedule(ROOM, 'look', null, Date.now() + 60_000, [{ file }])
+  ).rejects.toThrow('offline');
+
+  expect(cancel).toHaveBeenCalledWith({ delay_id: 'attached' });
+  expect(conversation.context).toMatchObject(REPLY);
+});
+
+test('an edited scheduled reply stays a reply', async () => {
+  const { conversation, schedule } = rescheduling();
+  const relation = { in_reply_to: '$parent', silent_reply: true, thread_root: null };
+  conversation.editScheduled('old', 'typo', null, { dueTs: null, relation });
+
+  await conversation.schedule(ROOM, 'fixed', null, Date.now() + 60_000);
+
+  expect(schedule).toHaveBeenCalledWith(expect.objectContaining(relation));
 });
 
 test('a failed reschedule keeps the original and the edit', async () => {
@@ -1247,10 +1290,6 @@ test.each([false, true])(
       : expect.objectContaining({ id: 'kris', display_name: 'Kris' });
     await h.conversation.createPoll(ROOM, 'Lunch?', ['Soup', 'Pasta'], false);
     expect(h.createPoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
-    h.conversation.votePoll('$poll', ['0']);
-    expect(h.votePoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
-    h.conversation.endPoll('$poll');
-    expect(h.endPoll).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.sendLocation(ROOM, 'here', 'geo:48,2');
     expect(h.sendLocation).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.sendSticker(ROOM, 'mxc://example.org/sticker', 'wave');
@@ -1271,9 +1310,140 @@ test.each([false, true])(
       '!help',
       expect.objectContaining({ persona: profile })
     );
-    await h.conversation.sendMessage(ROOM, '/hug');
-    expect(h.sendGesture).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
     await h.conversation.schedule(ROOM, 'later', null, Date.now() + 60_000);
     expect(h.schedule).toHaveBeenCalledWith(expect.objectContaining({ persona: profile }));
   }
 );
+
+test('a sent edit leaves the composer before the server answers', async () => {
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+  expect(fixture.conversation.context).toBeNull();
+
+  answered.resolve(undefined);
+  await sending;
+  expect(fixture.conversation.context).toBeNull();
+});
+
+test('a failed edit comes back to the composer', async () => {
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  fixture.editMessage.mockRejectedValueOnce(new Error('offline'));
+  fixture.conversation.edit('$mine', 'typo');
+
+  await expect(fixture.conversation.sendMessage(ROOM, 'fixed')).rejects.toThrow('offline');
+  expect(fixture.conversation.context).toMatchObject({ kind: 'edit', eventId: '$mine' });
+});
+
+test('a reply started while the last one sends is kept', async () => {
+  const items = [item('$one', '@ana:example.org'), item('$two', '@ana:example.org')];
+  const fixture = setup(items, '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.sendMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.reply('$one');
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'first');
+  await vi.waitFor(() => {
+    expect(fixture.sendMessage).toHaveBeenCalled();
+  });
+  expect(fixture.conversation.context).toBeNull();
+  fixture.conversation.reply('$two');
+
+  answered.resolve(undefined);
+  await sending;
+  expect(fixture.conversation.context?.eventId).toBe('$two');
+});
+
+test('an inline edit stays open until it is saved', async () => {
+  setPreference('inlineEditing', true);
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+  expect(fixture.conversation.context?.kind).toBe('edit');
+
+  answered.resolve(undefined);
+  await sending;
+  expect(fixture.conversation.context).toBeNull();
+});
+
+test('a reply that fails after switching rooms comes back in its own room', async () => {
+  let room = ROOM;
+  const fixture = setup(
+    [item('$one', '@ana:example.org')],
+    '@kris:example.org',
+    {},
+    undefined,
+    null,
+    undefined,
+    undefined,
+    () => room
+  );
+  const answered = Promise.withResolvers<undefined>();
+  fixture.sendMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.reply('$one');
+  const sending = fixture.conversation.sendMessage(ROOM, 'first');
+  await vi.waitFor(() => {
+    expect(fixture.sendMessage).toHaveBeenCalled();
+  });
+
+  room = '!other:example.org';
+  fixture.conversation.followRoom();
+  answered.reject(new Error('offline'));
+  await expect(sending).rejects.toThrow('offline');
+  expect(fixture.conversation.context).toBeNull();
+
+  room = ROOM;
+  fixture.conversation.followRoom();
+  expect(fixture.conversation.context).toMatchObject({ kind: 'reply', eventId: '$one' });
+});
+
+test('an edit that fails after switching rooms comes back in its own room', async () => {
+  let room = ROOM;
+  const fixture = setup(
+    [item('$mine', '@kris:example.org')],
+    '@kris:example.org',
+    {},
+    undefined,
+    null,
+    undefined,
+    undefined,
+    () => room
+  );
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+
+  room = '!other:example.org';
+  fixture.conversation.followRoom();
+  answered.reject(new Error('offline'));
+  await expect(sending).rejects.toThrow('offline');
+  expect(fixture.conversation.context).toBeNull();
+
+  room = ROOM;
+  fixture.conversation.followRoom();
+  expect(fixture.conversation.context).toMatchObject({ kind: 'edit', eventId: '$mine' });
+});
+
+test('a failed forum post edit comes back with its typed title', async () => {
+  const fixture = setup([item('$mine', '@kris:example.org')], '@kris:example.org');
+  const answered = Promise.withResolvers<undefined>();
+  fixture.editMessage.mockReturnValueOnce(answered.promise);
+  fixture.conversation.edit('$mine', 'typo');
+  fixture.conversation.forumTitle = 'Better title';
+
+  const sending = fixture.conversation.sendMessage(ROOM, 'fixed');
+  expect(fixture.conversation.sendingEdit).toBe(true);
+  expect(fixture.conversation.forumTitle).toBe('');
+
+  answered.reject(new Error('offline'));
+  await expect(sending).rejects.toThrow('offline');
+  expect(fixture.conversation.sendingEdit).toBe(false);
+  expect(fixture.conversation.forumTitle).toBe('Better title');
+});

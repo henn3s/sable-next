@@ -25,9 +25,6 @@ fn select_mode(
             Ok(mode)
         };
     }
-    if members.iter().any(|member| member.mode == CallMode::Legacy) {
-        return Ok(CallMode::Legacy);
-    }
     if members
         .iter()
         .any(|member| member.mode == CallMode::Matrix2)
@@ -48,8 +45,6 @@ fn mode_reason(
         CallModeReason::StickyOnly
     } else if requested.is_some() {
         CallModeReason::Requested
-    } else if members.iter().any(|member| member.mode == CallMode::Legacy) {
-        CallModeReason::LegacyPeer
     } else if sticky_available
         && members
             .iter()
@@ -189,6 +184,7 @@ fn own_member(
         user_id: user,
         device_id: Some(device),
         member_id: Some(member_id),
+        event_id: None,
         identity,
         mode,
         created_ts: now,
@@ -262,12 +258,15 @@ pub(super) async fn discover(
         membership::RtcWire::Deployed
     };
     let reason = mode_reason(requested, forced_sticky, &members, sticky_available);
-    let mut peer_modes = members
+    let mut peer_modes = Vec::new();
+    for member in members
         .iter()
         .filter(|member| !member.is_own(&user, &device))
-        .map(|member| member.mode)
-        .collect::<Vec<_>>();
-    peer_modes.dedup();
+    {
+        if !peer_modes.contains(&member.mode) {
+            peer_modes.push(member.mode);
+        }
+    }
     members.sort_by_key(|member| member.created_ts);
     let (service, focus_server) = resolve_service(
         core,

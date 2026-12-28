@@ -559,14 +559,7 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
     session.index_room_search(&room).await;
     assert_eq!(hits(&core, &room_id, "live50"), 1);
     assert_eq!(hits(&core, &room_id, "gapped"), 0);
-    assert!(
-        session
-            .state()
-            .search_crawl
-            .lock()
-            .holes
-            .contains_key(&room_id)
-    );
+    assert!(session.state().search_crawl.lock().hole(&room_id).is_some());
 
     server
         .mock_room_event_context()
@@ -580,6 +573,13 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
     server
         .mock_room_messages()
         .match_from("forward")
+        .ok(RoomMessagesResponseTemplate::default().end_token("further"))
+        .mock_once()
+        .mount()
+        .await;
+    server
+        .mock_room_messages()
+        .match_from("further")
         .ok(RoomMessagesResponseTemplate::default().events(vec![
             raw_event(&message("$gap11", now + 11, "gapped eleven")),
             raw_event(&message("$gap49", now + 49, "gapped forty nine")),
@@ -589,18 +589,14 @@ async fn test_a_limited_sync_leaves_a_hole_the_crawler_fills_forward() {
         .mount()
         .await;
 
+    session.crawl_once(&room_id).await.expect("empty page");
+    assert!(session.state().search_crawl.lock().hole(&room_id).is_some());
+
     session.crawl_once(&room_id).await.expect("fill");
 
     assert_eq!(hits(&core, &room_id, "gapped"), 2);
     assert_eq!(hits(&core, &room_id, "live50"), 1);
-    assert!(
-        !session
-            .state()
-            .search_crawl
-            .lock()
-            .holes
-            .contains_key(&room_id)
-    );
+    assert!(session.state().search_crawl.lock().hole(&room_id).is_none());
 }
 
 fn event_builder(

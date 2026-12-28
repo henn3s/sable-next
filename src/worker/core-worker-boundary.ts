@@ -29,6 +29,13 @@ export type WorkerCore = {
   rtcData(sessionId: string, frame: Uint8Array<ArrayBuffer>): Promise<Uint8Array>;
   setActive(active: boolean): Promise<void>;
   attachSearchPort?(port: MessagePort): void;
+  /** JSON naming the handle the shell serves the file under. */
+  registerMedia?(
+    source: string,
+    width: number,
+    height: number,
+    mime: string | null
+  ): Promise<string>;
 };
 
 export type WorkerPort = {
@@ -300,6 +307,13 @@ export function createCoreWorkerBoundary(
           port.postMessage({ id, bytes } satisfies WorkerMessage, [bytes.buffer]);
           return;
         }
+        if ('mediaUrl' in request) {
+          if (!instance.registerMedia) throw new Error('This core serves no media by URL');
+          const { source, width, height, mime } = request.mediaUrl;
+          const ok: unknown = JSON.parse(await instance.registerMedia(source, width, height, mime));
+          port.postMessage({ id, ok } satisfies WorkerMessage);
+          return;
+        }
         if ('forget' in request) {
           await instance.forgetMedia(request.forget.source);
           port.postMessage({ id, uri: null } satisfies WorkerMessage);
@@ -322,6 +336,7 @@ export function createCoreWorkerBoundary(
             mentionsRoom,
             persona,
             spoiler,
+            alt,
           } = request.attachment;
           await instance.sendAttachment(
             JSON.stringify({
@@ -338,6 +353,7 @@ export function createCoreWorkerBoundary(
               mentions_room: mentionsRoom,
               persona,
               spoiler,
+              alt,
             }),
             attachmentBytes([{ bytes, thumbnail }])
           );
@@ -360,12 +376,15 @@ export function createCoreWorkerBoundary(
           await instance.sendGallery(
             JSON.stringify({
               room_id: roomId,
-              attachments: attachments.map(({ filename, mime, info = null, spoiler = false }) => ({
-                filename,
-                mime,
-                info,
-                spoiler,
-              })),
+              attachments: attachments.map(
+                ({ filename, mime, info = null, spoiler = false, alt = null }) => ({
+                  filename,
+                  mime,
+                  info,
+                  spoiler,
+                  alt,
+                })
+              ),
               caption,
               in_reply_to: inReplyTo,
               silent_reply: silentReply,

@@ -3,7 +3,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import type { TimelineItemContentView, TimelineItemView } from '#src/generated/protocol';
 
@@ -16,7 +16,7 @@ core.fetchMedia.mockResolvedValue(new Uint8Array(new ArrayBuffer(1)));
 vi.mock('#lib/rooms/room-list.svelte.js', () => ({
   useRoomList: () => ({ rooms: [] }),
 }));
-vi.mock('pdfjs-dist', () => ({
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
   GlobalWorkerOptions: {},
   getDocument: () => ({ promise: new Promise(() => {}), destroy: () => Promise.resolve() }),
 }));
@@ -29,6 +29,8 @@ import { mediaPreviewSettings } from '#lib/settings/media-previews.svelte.js';
 import { withRowFields } from '#lib/features/room/timeline/row-fixtures.js';
 
 afterEach(() => {
+  vi.useRealTimers();
+  mediaPreviewSettings.global = {};
   setPreference('captionPosition', 'below');
   core.media.fetchMedia.mockClear();
 });
@@ -70,6 +72,7 @@ function attachment(kind: 'image' | 'video' | 'audio' | 'file'): TimelineItemCon
     filename: 'media.bin',
     caption: 'caption',
     html,
+    edited: false,
     source: 'mxc://example.org/media',
     external_url: null,
     mime: null,
@@ -87,6 +90,7 @@ function attachment(kind: 'image' | 'video' | 'audio' | 'file'): TimelineItemCon
         blurhash: null,
         thumbnail: null,
         spoiler: null,
+        alt: null,
         animated: null,
       };
     case 'video':
@@ -140,6 +144,7 @@ test('opens the selected gallery image', async () => {
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
           {
             kind: 'image',
@@ -153,6 +158,7 @@ test('opens the selected gallery image', async () => {
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
         ],
       }),
@@ -190,6 +196,7 @@ test('opens a gallery pdf in the viewer', async () => {
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
           {
             kind: 'file',
@@ -205,13 +212,8 @@ test('opens a gallery pdf in the viewer', async () => {
       onOpenMedia,
     },
   });
-  await tick();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  await tick();
 
-  await userEvent.click(screen.getByRole('button', { name: 'Open report.pdf' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Open report.pdf' }));
 
   expect(onOpenMedia).toHaveBeenCalledWith('$item:gallery:1');
 });
@@ -236,6 +238,7 @@ test('renders gallery items with their captions, sizes and waveforms', async () 
             blurhash: null,
             thumbnail: null,
             spoiler: null,
+            alt: null,
           },
           {
             kind: 'audio',
@@ -259,15 +262,12 @@ test('renders gallery items with their captions, sizes and waveforms', async () 
       canRedactOthers: false,
     },
   });
-  await tick();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  await tick();
 
-  expect(screen.getByRole('button', { name: 'Open the beach' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Open the beach' })).toBeInTheDocument();
   expect(screen.getByText('the beach')).toHaveClass('item-caption');
-  expect(document.querySelector('.gallery .voice-message-player')).toBeInTheDocument();
+  await vi.waitFor(() => {
+    expect(document.querySelector('.gallery .voice-message-player')).toBeInTheDocument();
+  });
   expect(screen.getByText('1.5 MB')).toHaveClass('media-file-size');
 });
 
@@ -290,6 +290,7 @@ test('hides a spoilered gallery item until it is revealed', async () => {
           blurhash: null,
           thumbnail: null,
           spoiler: name === 'two' ? 'sunburn' : null,
+          alt: null,
         })),
       }),
       canRedactOthers: false,
@@ -317,6 +318,7 @@ test('gallery captions stay visible while a spoilered image leaves and returns t
     blurhash: null,
     thumbnail: null,
     spoiler: 'Ending',
+    alt: null,
   };
   const gallery = (source: string) =>
     item({ kind: 'gallery', body: '', html: '', items: [{ ...image, source }] });
@@ -335,11 +337,72 @@ test('gallery captions stay visible while a spoilered image leaves and returns t
   expect(screen.getByText('Secret ending')).toBeInTheDocument();
 });
 
+test('an image is named by its description and shows it only on request', async () => {
+  const props = {
+    item: item({
+      ...attachment('image'),
+      alt: 'A cat asleep on a keyboard',
+    } as TimelineItemContentView),
+    canRedactOthers: false,
+  };
+  const view = render(MessageBody, { props });
+
+  expect(
+    await screen.findByRole('button', { name: 'Open A cat asleep on a keyboard' })
+  ).toBeInTheDocument();
+  expect(document.querySelector('p.body')).not.toBeInTheDocument();
+  view.unmount();
+
+  setPreference('alwaysShowAltText', true);
+  onTestFinished(() => {
+    setPreference('alwaysShowAltText', false);
+  });
+  render(MessageBody, { props });
+  await tick();
+
+  expect(document.querySelector('p.body')).toHaveTextContent('A cat asleep on a keyboard');
+});
+
+test('a gallery image is named by its description instead of its caption', async () => {
+  render(MessageBody, {
+    props: {
+      item: item({
+        kind: 'gallery',
+        body: '',
+        html: '',
+        items: [
+          {
+            kind: 'image',
+            filename: 'beach.jpg',
+            caption: 'the beach',
+            source: 'mxc://example.org/beach',
+            mime: 'image/jpeg',
+            width: 100,
+            height: 100,
+            size: 2048,
+            blurhash: null,
+            thumbnail: null,
+            spoiler: null,
+            alt: 'Waves breaking on black sand',
+          },
+        ],
+      }),
+      canRedactOthers: false,
+    },
+  });
+
+  expect(
+    await screen.findByRole('button', { name: 'Open Waves breaking on black sand' })
+  ).toBeInTheDocument();
+  expect(screen.getByText('the beach')).toHaveClass('item-caption');
+});
+
 test('keeps an image filename hidden without the alt-text preference', async () => {
   render(MessageBody, {
     props: {
       item: item({
         kind: 'image',
+        edited: false,
         filename: 'photo.png',
         caption: null,
         html: null,
@@ -352,6 +415,7 @@ test('keeps an image filename hidden without the alt-text preference', async () 
         blurhash: null,
         thumbnail: null,
         spoiler: null,
+        alt: null,
         animated: null,
       }),
       canRedactOthers: false,
@@ -545,7 +609,6 @@ test('live location expires without another SDK update and keeps its last known 
   expect(screen.getByText(/Location sharing ended/)).toBeInTheDocument();
   expect(screen.getByRole('link')).toHaveAttribute('href', 'geo:48.8,2.3');
   instance.unmount();
-  vi.useRealTimers();
 });
 
 test('a deleted message keeps its reason', async () => {
@@ -629,7 +692,6 @@ test('media is held behind a prompt where the media preview setting says so (MSC
   await user.click(screen.getByRole('button', { name: 'Show media' }));
 
   expect(screen.queryByRole('button', { name: 'Show media' })).not.toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test('an image caption stays visible while the image is held behind the prompt', () => {
@@ -641,7 +703,6 @@ test('an image caption stays visible while the image is held behind the prompt',
   expect(screen.getByRole('button', { name: 'Show media' })).toBeInTheDocument();
   expect(document.querySelector('.privacy-media')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: '@ana' })).toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test('a gallery caption stays visible while the gallery is held behind the prompt', () => {
@@ -660,7 +721,6 @@ test('a gallery caption stays visible while the gallery is held behind the promp
 
   expect(screen.getByRole('button', { name: 'Show media' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: '@ana' })).toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });
 
 test('media shows at once in a private room under the private setting', () => {
@@ -670,5 +730,4 @@ test('media shows at once in a private room under the private setting', () => {
   });
 
   expect(screen.queryByRole('button', { name: 'Show media' })).not.toBeInTheDocument();
-  mediaPreviewSettings.global = {};
 });

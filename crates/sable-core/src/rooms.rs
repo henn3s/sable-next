@@ -14,8 +14,9 @@ use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::directory::get_public_rooms_filtered;
 use matrix_sdk::ruma::api::client::membership::joined_rooms;
 use matrix_sdk::ruma::api::client::push::get_pushrules_all;
+use matrix_sdk::ruma::api::client::room::get_summary;
 use matrix_sdk::ruma::api::client::space::{SpaceHierarchyRoomsChunk, get_hierarchy};
-use matrix_sdk::ruma::api::client::state::send_state_event;
+use matrix_sdk::ruma::api::client::state::{get_stripped_state, send_state_event};
 use matrix_sdk::ruma::api::error::ErrorKind;
 use matrix_sdk::ruma::directory::{Filter, PublicRoomsChunk, RoomTypeFilter};
 use matrix_sdk::ruma::events::StateEventType;
@@ -23,7 +24,9 @@ use matrix_sdk::ruma::events::room::join_rules::{AllowRule, JoinRule, RoomJoinRu
 use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::space::child::SpaceChildEventContent;
 use matrix_sdk::ruma::events::space::parent::SpaceParentEventContent;
-use matrix_sdk::ruma::{OwnedRoomId, OwnedServerName, RoomId, RoomOrAliasId, ServerName, UInt};
+use matrix_sdk::ruma::{
+    OwnedRoomId, OwnedServerName, RoomId, RoomOrAliasId, ServerName, UInt, UserId,
+};
 use matrix_sdk::send_queue::{LocalEchoContent, SendHandle};
 use matrix_sdk::{Client, EncryptionState, RoomMemberships, RoomState};
 use matrix_sdk_base::{RawStateEventWithKeys, RoomInfo, RoomInfoNotableUpdateReasons};
@@ -34,7 +37,8 @@ use crate::api::rooms::PublicRoomsOk;
 use crate::api::spaces::HierarchyOk;
 use crate::errors::CoreResultExt as _;
 use crate::protocol::{
-    JoinRuleView, PublicRoomView, RoomPreviewView, RpcCode, RpcError, SpaceHierarchyRoomView,
+    JoinRuleView, PublicRoomView, RoomPreviewViaView, RoomPreviewView, RpcCode, RpcError,
+    SpaceHierarchyRoomView,
 };
 
 use crate::Core;
@@ -226,6 +230,73 @@ impl Core {
     }
 }
 
+async fn stripped_state_preview(
+    client: &Client,
+    address: &RoomOrAliasId,
+    via: Vec<OwnedServerName>,
+) -> matrix_sdk::Result<RoomPreviewView> {
+    let event_types = BTreeSet::from([
+        StateEventType::RoomCreate,
+        StateEventType::RoomCanonicalAlias,
+        StateEventType::RoomName,
+        StateEventType::RoomTopic,
+        StateEventType::RoomAvatar,
+        StateEventType::RoomJoinRules,
+        StateEventType::RoomEncryption,
+    ]);
+    let room_id = match <&RoomId>::try_from(address) {
+        Ok(room_id) => room_id.to_owned(),
+        Err(alias) => client.resolve_room_alias(alias).await?.room_id,
+    };
+    let room = client.get_room(&room_id);
+    let membership = room.as_ref().map(|room| room.state());
+
+    let (via, joined, state) = if let Some(room) =
+        room.filter(|room| matches!(room.state(), RoomState::Joined | RoomState::Banned))
+    {
+        let mut state = Vec::new();
+        for event_type in event_types {
+            state.extend(
+                room.get_state_events(event_type)
+                    .await?
+                    .into_iter()
+                    .map(|event| match event {
+                        RawAnySyncOrStrippedState::Sync(raw) => raw.cast_unchecked(),
+                        RawAnySyncOrStrippedState::Stripped(raw) => raw,
+                    }),
+            );
+        }
+        (
+            RoomPreviewViaView::Client,
+            Some(room.joined_members_count()),
+            state,
+        )
+    } else {
+        let mut request = get_stripped_state::msc4560::Request::new(room_id.clone().into(), via);
+        request.state = event_types;
+        request.num_joined_members = true;
+        let response = client.send(request).await?;
+        (
+            RoomPreviewViaView::Remote {
+                server: response.via,
+            },
+            response.num_joined_members.map(Into::into),
+            response.state,
+        )
+    };
+
+    Ok(view::room_preview_from_stripped_state(
+        room_id,
+        via,
+        joined.map(|count| u32::try_from(count).unwrap_or(u32::MAX)),
+        state
+            .iter()
+            .map(ruma::serde::Raw::deserialize)
+            .collect::<Result<_, _>>()?,
+        membership,
+    ))
+}
+
 impl SignedIn {
     pub(crate) fn left_rooms(&self) -> Result<(String, Vec<String>), RpcError> {
         let client = self.client();
@@ -278,12 +349,13 @@ impl SignedIn {
                 || serde_json::json!({}),
                 |user_id| serde_json::json!({ "user_id": user_id }),
             );
-            let raw = ruma::serde::Raw::new(&content)
-                .or_failed(self.core(), "set_direct_partner")?
-                .cast_unchecked();
-            room.set_account_data_raw(view::DIRECT_PARTNER_EVENT.into(), raw)
-                .await
-                .or_failed(self.core(), "set_direct_partner")?;
+            self.put_room_account_data(
+                &room,
+                view::DIRECT_PARTNER_EVENT,
+                &content,
+                "set_direct_partner",
+            )
+            .await?;
         }
 
         if direct {
@@ -366,21 +438,22 @@ impl SignedIn {
         }
     }
 
-    pub(crate) async fn after_sync_running(&self, generation: u64, rules_cleaned: &AtomicBool) {
+    pub(crate) async fn after_sync_running(&self, rules_cleaned: &AtomicBool) {
         self.core()
             .until_stores_close(async {
                 self.resubscribe_timeline_rooms().await;
                 self.reconcile_memberships().await;
                 self.fill_own_members().await;
+                let _ = self.client().load_or_fetch_max_upload_size().await;
                 if !rules_cleaned.load(Ordering::SeqCst) {
-                    self.retry_rule_cleanup(generation, rules_cleaned).await;
+                    self.retry_rule_cleanup(rules_cleaned).await;
                 }
             })
             .await;
     }
 
-    pub(crate) async fn retry_rule_cleanup(&self, generation: u64, completed: &AtomicBool) {
-        while self.core().is_current(generation) && !self.core().sync_paused() {
+    pub(crate) async fn retry_rule_cleanup(&self, completed: &AtomicBool) {
+        while self.is_current() && !self.core().sync_paused() {
             if self.cleanup_notification_rules().await {
                 completed.store(true, Ordering::SeqCst);
                 return;
@@ -807,38 +880,23 @@ impl SignedIn {
             .unwrap_or_default()
             .contains(&FeatureFlag::Msc4560)
         {
-            let state = client
-                .get_room_stripped_state(
-                    &address,
-                    via.clone(),
-                    BTreeSet::from_iter([
-                        StateEventType::RoomCreate,
-                        StateEventType::RoomCanonicalAlias,
-                        StateEventType::RoomName,
-                        StateEventType::RoomTopic,
-                        StateEventType::RoomAvatar,
-                        StateEventType::RoomJoinRules,
-                    ]),
-                    true,
-                )
-                .await;
-
-            match state {
-                Ok(state) => {
-                    let membership = client.get_room(&state.room_id).map(|room| room.state());
-
-                    return Ok(view::room_preview_from_stripped_state(
-                        state.room_id,
-                        state.via,
-                        state
-                            .num_joined_members
-                            .map(|count| u32::try_from(count).unwrap_or(u32::MAX)),
-                        state.state,
-                        membership,
-                    ));
-                }
+            match stripped_state_preview(client, &address, via.clone()).await {
+                Ok(preview) => return Ok(preview),
                 Err(error) => {
                     tracing::debug!(?error, "MSC4560 room preview failed, using the SDK preview");
+                }
+            }
+        }
+
+        let known = <&RoomId>::try_from(&*address)
+            .ok()
+            .and_then(|room_id| client.get_room(room_id))
+            .is_some_and(|room| matches!(room.state(), RoomState::Joined | RoomState::Banned));
+        if !known {
+            match self.room_summary(&address, via.clone()).await {
+                Ok(preview) => return Ok(preview),
+                Err(error) => {
+                    tracing::debug!(?error, "room summary failed, using the SDK preview");
                 }
             }
         }
@@ -848,15 +906,50 @@ impl SignedIn {
             .await
             .or_failed(self.core(), "room_preview")?;
 
+        let room = client.get_room(&preview.room_id);
         // If the server didn't provide the state, but we have it locally,
         // fill it in before returning
         if let state @ None = &mut preview.state
-            && let Some(room) = client.get_room(&preview.room_id)
+            && let Some(room) = &room
         {
             *state = Some(room.state());
         }
 
-        Ok(view::room_preview_view(&preview))
+        let mut view = view::room_preview_view(&preview);
+        if let Some(room) = room {
+            view.encrypted = match room.encryption_state() {
+                EncryptionState::Encrypted => Some(true),
+                EncryptionState::NotEncrypted => Some(false),
+                EncryptionState::Unknown => None,
+            };
+            view.room_version = room.version().map(|version| version.to_string());
+        }
+        Ok(view)
+    }
+
+    /// The SDK preview drops the summary's encryption and room version.
+    async fn room_summary(
+        &self,
+        address: &RoomOrAliasId,
+        mut via: Vec<OwnedServerName>,
+    ) -> matrix_sdk::HttpResult<RoomPreviewView> {
+        let client = self.client();
+        if via.is_empty()
+            && let Some(server) = address.server_name()
+            && client.user_id().map(UserId::server_name) != Some(server)
+        {
+            via.push(server.to_owned());
+        }
+        let response = client
+            .send(get_summary::v1::Request::new(address.to_owned(), via))
+            .await?;
+        let membership = client
+            .get_room(&response.summary.room_id)
+            .map(|room| room.state());
+        Ok(view::room_preview_from_summary(
+            response.summary,
+            membership,
+        ))
     }
 
     pub(crate) async fn public_rooms(
@@ -1140,6 +1233,7 @@ impl Core {
         let mut seen = std::collections::HashSet::new();
         servers.retain(|server| seen.insert(server.clone()));
         servers.truncate(MAX_JOIN_SERVERS);
+        tracing::info!(context, room = %room_id, via = ?servers, "joining through");
         Ok((room_id, servers))
     }
 }
@@ -1149,6 +1243,62 @@ mod tests {
     use matrix_sdk::EncryptionState;
 
     use super::maybe_encrypted;
+
+    #[tokio::test]
+    async fn a_room_is_previewed_by_the_server_until_it_is_joined() {
+        use matrix_sdk::test_utils::mocks::MatrixMockServer;
+        use matrix_sdk_test::{JoinedRoomBuilder, event_factory::EventFactory};
+        use ruma::{room_id, user_id};
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, ResponseTemplate};
+
+        use crate::protocol::RoomPreviewViaView;
+
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let room_id = room_id!("!room:example.org");
+        let address = room_id.into();
+        Mock::given(method("POST"))
+            .and(path_regex(
+                "/unstable/org.continuwuity.msc4560.stripped_state/",
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "state": [{
+                    "type": "m.room.name",
+                    "content": { "name": "Remote" },
+                    "sender": "@user:example.org",
+                    "state_key": "",
+                }],
+                "num_joined_members": 42,
+                "via": "example.org",
+            })))
+            .expect(1)
+            .mount(server.server())
+            .await;
+
+        let remote = super::stripped_state_preview(&client, address, Vec::new())
+            .await
+            .expect("the server previews it");
+        assert_eq!(remote.name.as_deref(), Some("Remote"));
+        assert_eq!(remote.num_joined_members, Some(42));
+        assert!(matches!(remote.via, RoomPreviewViaView::Remote { .. }));
+
+        let name = EventFactory::new()
+            .room(room_id)
+            .sender(user_id!("@user:example.org"))
+            .room_name("Local");
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id).add_state_event(name),
+            )
+            .await;
+        let local = super::stripped_state_preview(&client, address, Vec::new())
+            .await
+            .expect("the client previews it");
+        assert_eq!(local.name.as_deref(), Some("Local"));
+        assert!(matches!(local.via, RoomPreviewViaView::Client));
+    }
 
     #[test]
     fn an_unknown_encryption_state_is_treated_as_encrypted() {

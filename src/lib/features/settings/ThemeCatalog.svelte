@@ -155,16 +155,20 @@
             size="small"
             label={i18n.t('common.refresh')}
             disabled={loading}
-            onclick={refresh}><ArrowClockwiseIcon /></IconButton
+            onclick={refresh}
           >
+            <ArrowClockwiseIcon />
+          </IconButton>
           <IconButton
             variant="ghost"
             size="small"
             label={i18n.t('settings.themeCatalogClose')}
             onclick={() => {
               open = false;
-            }}><XIcon /></IconButton
+            }}
           >
+            <XIcon />
+          </IconButton>
         </div>
       </div>
       <div
@@ -174,7 +178,7 @@
         {@attach rovingFocus({ selector: '[role="tab"]' })}
       >
         {#each tabs as option (option.value)}
-          {@const count = option.value === 'theme' ? themes.length : tweaks.length}
+          {const count = $derived(option.value === 'theme' ? themes.length : tweaks.length)}
           <button
             type="button"
             role="tab"
@@ -240,7 +244,7 @@
           {#if shownThemes.length > 0}
             <ul class="tiles">
               {#each shownThemes as entry (entry.fullUrl)}
-                {@const theme = installedTheme(entry)}
+                {const theme = $derived(installedTheme(entry))}
                 <li>
                   <ThemeTile
                     name={entryName(entry)}
@@ -311,15 +315,15 @@
           {#if shownTweaks.length > 0}
             <ul class="tweaks">
               {#each shownTweaks as entry (entry.fullUrl)}
-                {@const installed = tweakInstalled(entry)}
+                {const installed = $derived(tweakInstalled(entry))}
                 <li class="tweak">
                   <span class="tweak-copy">
                     <span class="tweak-name">{entryName(entry)}</span>
                     <span class="tweak-detail">{detail(entry)}</span>
                     {#if failedEntry === entry.fullUrl}
-                      <span class="failed" role="alert"
-                        >{i18n.t('settings.themeCatalogFailed')}</span
-                      >
+                      <span class="failed" role="alert">
+                        {i18n.t('settings.themeCatalogFailed')}
+                      </span>
                     {/if}
                   </span>
                   {#if installed}

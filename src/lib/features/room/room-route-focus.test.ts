@@ -6,12 +6,15 @@ vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 vi.mock('$app/state', () => import('#lib/test-support/app-state.js'));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('#lib/ui/app-layout.svelte.js', () => ({ matchesAppLayout: vi.fn(() => true) }));
+vi.mock('#lib/platform/os.js', () => ({ supportsKeyboardShortcuts: vi.fn(() => true) }));
 vi.mock('#lib/rooms/room-list.svelte.js', () => ({
   roomPathParamFromId: (roomId: string) => roomId,
   findRoomByPathId: () => undefined,
 }));
 
-import { afterNavigate, beforeNavigate } from '#lib/test-support/app-navigation.js';
+import { afterNavigate, beforeNavigate, goto } from '#lib/test-support/app-navigation.js';
+import { supportsKeyboardShortcuts } from '#lib/platform/os.js';
+import { page } from '#lib/test-support/app-state.js';
 import { matchesAppLayout } from '#lib/ui/app-layout.svelte.js';
 
 import { trackRouteFocus } from './room-navigation';
@@ -28,10 +31,25 @@ function routeFocus(): { before: () => void; after: (to: string) => void } {
   };
 }
 
+/** Switches rooms the way the keyboard shortcuts do; the page swap drops focus to the body. */
+async function shortcutTo(path: string): Promise<void> {
+  const jump = trackRouteFocus();
+  const before = beforeNavigate.mock.calls.at(-1)?.[0] as () => void;
+  const after = afterNavigate.mock.calls.at(-1)?.[0] as (navigation: unknown) => void;
+  goto.mockImplementationOnce((href) => {
+    before();
+    (document.activeElement as HTMLElement).blur();
+    after({ type: 'goto', from: null, to: { url: new URL(href, page.url.href) } });
+    return Promise.resolve();
+  });
+  await jump(path);
+}
+
 describe('focus after a route change', () => {
   beforeEach(() => {
     vi.unstubAllGlobals();
     vi.mocked(matchesAppLayout).mockReturnValue(true);
+    vi.mocked(supportsKeyboardShortcuts).mockReturnValue(true);
     vi.stubGlobal('requestAnimationFrame', (callback: () => void) => {
       setTimeout(callback, 0);
     });
@@ -55,6 +73,19 @@ describe('focus after a route change', () => {
 
   test('opening a room on mobile keeps focus in the list', () => {
     vi.mocked(matchesAppLayout).mockReturnValue(false);
+    const { before, after } = routeFocus();
+    const item = document.getElementById('item') as HTMLElement;
+    item.focus();
+    before();
+    item.blur();
+
+    after('/rooms/room');
+
+    expect(document.activeElement).toBe(item);
+  });
+
+  test('opening a room on a touch tablet keeps the keyboard closed', () => {
+    vi.mocked(supportsKeyboardShortcuts).mockReturnValue(false);
     const { before, after } = routeFocus();
     const item = document.getElementById('item') as HTMLElement;
     item.focus();
@@ -156,5 +187,34 @@ describe('focus after a route change', () => {
     after('/settings');
 
     expect(document.activeElement).toBe(document.body);
+  });
+
+  test.each(['composer', 'message', 'item'])(
+    'a room shortcut pressed from the %s lands in the composer',
+    async (id) => {
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<article tabindex="0" id="message"></article>'
+      );
+      document.getElementById(id)?.focus();
+
+      await shortcutTo('/rooms/room');
+
+      expect(document.activeElement?.id).toBe('composer');
+    }
+  );
+
+  test('a room shortcut waits on the heading until the composer mounts', async () => {
+    const composer = document.getElementById('composer') as HTMLElement;
+    const container = composer.parentElement as HTMLElement;
+    composer.remove();
+
+    await shortcutTo('/rooms/room');
+    expect(document.activeElement?.id).toBe('heading');
+
+    container.append(composer);
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(composer);
+    });
   });
 });

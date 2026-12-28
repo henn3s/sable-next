@@ -13,6 +13,7 @@
   import { DEFAULT_FRAME_MS, openGifPlayback, type GifPlayback } from '#lib/ui/gif-frames.js';
   import { mediaProgress } from '#lib/ui/media-progress.svelte.js';
   import { pixelatedImage } from '#lib/ui/pixelated.js';
+  import { viewportPresence } from '#lib/ui/viewport-presence.js';
   import { mediaFailureHold, mediaRetryDelay } from '#lib/ui/media-retry.js';
   import { CoreError } from '#src/transport';
   import {
@@ -22,6 +23,7 @@
     discardMediaUrl,
     holdMediaUrl,
     isEncryptedMedia,
+    isOversizedSvg,
     loadMediaUrl,
     mediaAspectRatio,
     mediaUrlShown,
@@ -137,6 +139,7 @@
   let previewUrl = $state<string | null>(null);
   let playingUrl = $state<string | null>(null);
   let gifFrames = $state<GifPlayback | null>(null);
+  let inView = $state(true);
   /* Not `$state`: the loop would restart on every step if it tracked these. */
   let gifFrameIndex = 0;
   let gifFrameMs = DEFAULT_FRAME_MS;
@@ -149,6 +152,7 @@
   let sidewaysSource = $state<string | null>(null);
   let undecodableThumbnail = $state<string | null>(null);
   let undersizedThumbnail = $state<string | null>(null);
+  let allowedOversized = $state<string | null>(null);
   let eventRatio = $derived.by(() => {
     const hasIntrinsicSize =
       intrinsicWidth !== null &&
@@ -198,11 +202,17 @@
   let requestKey = $derived(
     `${String(attempt)}:${String(requestedWidth)}x${String(requestedHeight)}:${requested}:${String(resume.count)}`
   );
-  let url = $derived(
+  let resolvedUrl = $derived(
     outcome?.key === requestKey
       ? outcome.url
       : (cachedMediaUrl(core, requested, requestedWidth, requestedHeight) ?? null)
   );
+  let oversized = $derived(
+    resolvedUrl !== null &&
+      allowedOversized !== source &&
+      isOversizedSvg(core, requested, requestedWidth, requestedHeight)
+  );
+  let url = $derived(oversized ? null : resolvedUrl);
   let failed = $derived(outcome?.key === requestKey && outcome.url === null);
   let undecodable = $derived(failed && outcome?.undecodable === true);
   let permanent = $derived(undecodable || (failed && outcome?.missing === true));
@@ -211,7 +221,7 @@
       outcome.url === null &&
       outcome.key.slice(outcome.key.indexOf(':')) === requestKey.slice(requestKey.indexOf(':'))
   );
-  let showUnavailable = $derived(failed || retryingFailure);
+  let showUnavailable = $derived(failed || retryingFailure || oversized);
   let fileRatio = $derived(
     url === null && !failed
       ? null
@@ -255,7 +265,9 @@
   let paused = $derived(
     freeze ||
       ((animated || original) &&
-        (animationsPaused() || (emoticon && !preferences.autoplayStickers)))
+        (animationsPaused() ||
+          spoilerHidden === true ||
+          (emoticon && !preferences.autoplayStickers)))
   );
   let heldFrame = $state<{ url: string; still: string } | null>(null);
   let heldUrl = $derived(paused && heldFrame && heldFrame.url === url ? heldFrame.still : url);
@@ -288,7 +300,7 @@
       : decodeBlurhashPixels(blurhash, BLURHASH_DECODE_WIDTH, blurhashDecodeHeight)
   );
   let retryWait = $derived(Math.max(0, backoff.at - clock));
-  const loading = mediaProgress(core, () => (!url && !failed ? requested : null));
+  const loading = mediaProgress(core, () => (!resolvedUrl && !failed ? requested : null));
   let sizeLabel = $derived(size !== null && size > 0 ? formatByteSize(size) : null);
   let mediaLabel = $derived(
     manualGif
@@ -310,6 +322,10 @@
 
   $effect(() => {
     if (painted) onloaded?.(url);
+  });
+
+  $effect(() => {
+    if (oversized) onfailed?.(source);
   });
 
   $effect(() => {
@@ -377,6 +393,7 @@
     const requestSource = requested;
     const requestWidth = requestedWidth;
     const requestHeight = requestedHeight;
+    if (requestSource === '') return;
     const release = holdMediaUrl(core, requestSource, requestWidth, requestHeight);
     if (
       outcome?.key === key ||
@@ -473,7 +490,7 @@
 
   $effect(() => {
     const playback = gifFrames;
-    if (!playback || !gifPlaying || paused) return;
+    if (!playback || !gifPlaying || paused || !inView) return;
     let running = true;
     // Read through a call: the flag is cleared from the teardown closure.
     const stopped = (): boolean => !running;
@@ -545,6 +562,11 @@
 
   function stopTimelinePress(event: PointerEvent): void {
     event.stopPropagation();
+  }
+
+  function loadOversized(event: MouseEvent): void {
+    event.stopPropagation();
+    allowedOversized = source;
   }
 
   function manualRetryDeadline(from = backoff, canRetry = retryable): number {
@@ -646,6 +668,7 @@
     bind:this={gifImage}
     class={['media-image-content', 'gif-preview-source', { ready: showCanvas }]}
     src={url}
+    crossorigin="anonymous"
     alt={showCanvas ? '' : alt}
     {width}
     {height}
@@ -668,6 +691,7 @@
     class={['media-image-content', { tinted }]}
     style:background-color={plate ?? undefined}
     src={heldUrl}
+    crossorigin="anonymous"
     {alt}
     {width}
     {height}
@@ -694,8 +718,11 @@
   {#if url && manualGif}
     <canvas
       bind:this={gifPreview}
-      class={['media-image-content', 'gif-preview', { ready: showCanvas }]}>{alt}</canvas
+      class={['media-image-content', 'gif-preview', { ready: showCanvas }]}
+      {@attach viewportPresence((visible) => (inView = visible))}
     >
+      {alt}
+    </canvas>
     {#if !steppedGif || !gifPreviewReady}
       {#if title}
         <Tooltip label={title} multiline>
@@ -721,19 +748,24 @@
     {/if}
   {:else if showUnavailable}
     <span class="media-image-unavailable">
-      <ImageBrokenIcon />
-      <span>{unavailableLabel}</span>
+      {#if oversized}
+        <ImageIcon />
+        <span>{[spoilerHidden ? null : alt, sizeLabel].filter(Boolean).join(' · ')}</span>
+      {:else}
+        <ImageBrokenIcon />
+        <span>{unavailableLabel}</span>
+      {/if}
       {#if retryable}
         <Button
           class="retry-media"
           size="small"
-          onclick={retry}
+          onclick={oversized ? loadOversized : retry}
           onpointerdown={stopTimelinePress}
           onpointermove={stopTimelinePress}
           onpointerup={stopTimelinePress}
-          disabled={retryWait > 0}
+          disabled={!oversized && retryWait > 0}
         >
-          {retryLabel}
+          {oversized ? i18n.t('timeline.loadMedia') : retryLabel}
         </Button>
       {/if}
     </span>
@@ -1064,13 +1096,15 @@
     }
   }
 
+  @container (height < 5.5rem) or (width < 6rem) {
+    .media-image-unavailable:has(:global(.retry-media)) > span {
+      display: none;
+    }
+  }
+
   @container (height < 5.5rem) {
     .media-image-unavailable {
       padding: var(--space-050);
-    }
-
-    .media-image-unavailable:has(:global(.retry-media)) > span {
-      display: none;
     }
 
     .media-image-unavailable :global(button.retry-media) {

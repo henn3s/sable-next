@@ -8,13 +8,13 @@ use matrix_sdk::ruma::api::FeatureFlag;
 use matrix_sdk::ruma::api::client::filter::{FilterDefinition, RoomFilter};
 use matrix_sdk::ruma::api::client::presence::get_presence;
 use matrix_sdk::ruma::api::client::sync::sync_events;
-use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::events::presence::PresenceEvent;
 use matrix_sdk::ruma::presence::PresenceState;
 use serde_json::{Map, Value};
 
 use crate::Core;
 use crate::SignedIn;
+use crate::lenient::object;
 use crate::protocol::{CoreEvent, PresenceOverrideView, PresenceView, RpcError};
 
 const POLL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -157,10 +157,7 @@ pub(crate) fn edited_override(
     edit: &PresenceOverrideView,
     revised: Revised,
 ) -> Value {
-    let mut content = match stored {
-        Some(Value::Object(content)) => content,
-        _ => Map::new(),
-    };
+    let mut content = object(stored);
     match edit.state {
         Some(view) => {
             let state = override_state(view, revised);
@@ -253,9 +250,12 @@ impl SignedIn {
         self.sync_presence_for(revised).await
     }
 
+    /// `keep_status_message` re-sends the server's current message on legacy servers, which another
+    /// client may have set, because a legacy PUT without a message clears it.
     pub(crate) async fn publish_presence(
         &self,
         status_message: Option<String>,
+        keep_status_message: bool,
     ) -> matrix_sdk::Result<()> {
         let client = self.client();
         let revised = self.revised_presence().await.is_some();
@@ -268,6 +268,15 @@ impl SignedIn {
             .user_id()
             .ok_or(matrix_sdk::Error::AuthenticationRequired)?
             .to_owned();
+        let status_message = if keep_status_message {
+            client
+                .send(get_presence::v3::Request::new(user_id.clone()))
+                .await?
+                .status
+                .msg
+        } else {
+            status_message
+        };
         client
             .send(legacy_status::Request {
                 user_id,
@@ -293,7 +302,7 @@ impl SignedIn {
             return Ok(None);
         };
         let content = self
-            .persistent_presence(revised, "presence_override")
+            .first_account_data(revised.persistent_candidates(), "presence_override")
             .await?;
         Ok(Some(override_view(content.as_ref())))
     }
@@ -315,24 +324,7 @@ impl SignedIn {
         Ok(override_view(content.as_ref()))
     }
 
-    async fn persistent_presence(
-        &self,
-        revised: Revised,
-        label: &str,
-    ) -> Result<Option<Value>, RpcError> {
-        for key in revised.persistent_candidates() {
-            let content = self
-                .global_account_data(GlobalAccountDataEventType::from(*key), label)
-                .await?
-                .and_then(|raw| raw.deserialize_as::<Value>().ok());
-            if content.is_some() {
-                return Ok(content);
-            }
-        }
-        Ok(None)
-    }
-
-    pub(crate) fn watch_presence(&self, generation: u64) {
+    pub(crate) fn watch_presence(&self) {
         let client = self.client();
         let core = self.clone();
         let client = client.clone();
@@ -367,8 +359,7 @@ impl SignedIn {
                                 let Ok(event) = raw.deserialize() else {
                                     continue;
                                 };
-                                core.core()
-                                    .emit_if_current(generation, presence_event(&event));
+                                core.emit_if_current(presence_event(&event));
                             }
                             if since.as_deref() != Some(response.next_batch.as_str()) {
                                 store_since(core.core(), &client, &response.next_batch).await;
@@ -388,7 +379,7 @@ impl SignedIn {
                         }
                     }
 
-                    if !core.core().is_current(generation) {
+                    if !core.is_current() {
                         break;
                     }
 
@@ -404,7 +395,6 @@ impl SignedIn {
 
     pub(crate) async fn fetch_presence(&self, user_ids: Vec<OwnedUserId>) {
         let client = self.client();
-        let generation = self.generation();
 
         stream::iter(user_ids)
             .for_each_concurrent(FETCH_CONCURRENCY, |user_id| {
@@ -419,17 +409,14 @@ impl SignedIn {
                         return;
                     };
 
-                    core.core().emit_if_current(
-                        generation,
-                        CoreEvent::Presence {
-                            user_id,
-                            presence: view(&response.presence, legacy_active(&response)),
-                            status_message: response.status.msg,
-                            last_active_ago: response
-                                .last_active_ago
-                                .map(|ago| u64::try_from(ago.as_millis()).unwrap_or(u64::MAX)),
-                        },
-                    );
+                    core.emit_if_current(CoreEvent::Presence {
+                        user_id,
+                        presence: view(&response.presence, legacy_active(&response)),
+                        status_message: response.status.msg,
+                        last_active_ago: response
+                            .last_active_ago
+                            .map(|ago| u64::try_from(ago.as_millis()).unwrap_or(u64::MAX)),
+                    });
                 }
             })
             .await;
@@ -627,6 +614,45 @@ mod tests {
 
         assert_eq!(session.presence_override().await.unwrap(), None);
         assert_eq!(session.sync_presence().await, PresenceState::Unavailable);
+    }
+
+    #[tokio::test]
+    async fn a_legacy_publish_without_an_edit_keeps_the_server_status_message() {
+        use wiremock::matchers::{method, path_regex};
+        use wiremock::{Mock, ResponseTemplate};
+
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().no_server_versions().build().await;
+        advertise(&server, json!({})).await;
+        Mock::given(method("GET"))
+            .and(path_regex(r"/presence/.+/status$"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"presence": "online", "status_msg": "set elsewhere"})),
+            )
+            .mount(server.server())
+            .await;
+        Mock::given(method("PUT"))
+            .and(path_regex(r"/presence/.+/status$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+            .expect(1)
+            .mount(server.server())
+            .await;
+        let (core, _) = crate::test_support::signed_in_core(&server, client).await;
+        let session = core.signed_in().unwrap();
+
+        session.publish_presence(None, true).await.unwrap();
+
+        let put = server
+            .server()
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|request| request.method.as_str() == "PUT")
+            .unwrap();
+        let body = serde_json::from_slice::<serde_json::Value>(&put.body).unwrap();
+        assert_eq!(body["status_msg"], "set elsewhere");
     }
 
     #[tokio::test]

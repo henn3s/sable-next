@@ -13,6 +13,7 @@
   import { joinRoom, knockRoom } from '#lib/core/api/rooms.js';
   import { userIdServer } from '#lib/features/auth/login/login-identifier.js';
   import { i18n } from '#lib/i18n.js';
+  import { redact } from '#lib/privacy/redact.js';
   import { joinErrorMessage } from '#lib/rooms/join-errors.js';
   import { roomSectionPath } from '#lib/rooms/permalink.js';
   import { useRoomList } from '#lib/rooms/room-list.svelte.js';
@@ -26,6 +27,8 @@
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
   import SearchField from '#lib/ui/primitives/SearchField.svelte';
   import TextInput from '#lib/ui/primitives/TextInput.svelte';
+  import DialogFrame from '#lib/ui/primitives/DialogFrame.svelte';
+  import DialogActions from '#lib/ui/primitives/DialogActions.svelte';
 
   import {
     addServer,
@@ -52,6 +55,16 @@
   let serverError = $state<string | null>(null);
   let kind = $state<'all' | 'rooms' | 'spaces'>('all');
   let failedJoin = $state<string | null>(null);
+  let selectedTopic = $state<{
+    roomId: string;
+    name: string;
+    topic: string;
+    avatarUrl: string | null;
+    canonicalAlias: string | null;
+    numJoinedMembers: number;
+    joinRule: string;
+  } | null>(null);
+  let topicOpen = $state(false);
 
   let joinedIds = $derived(
     new Set(roomList.rooms.filter((room) => room.state === 'joined').map((room) => room.room_id))
@@ -155,15 +168,17 @@
 <section class="directory">
   <div class="servers" role="group" aria-label={i18n.t('room.directoryServerLabel')}>
     {#each servers as name (name)}
-      {@const selected = (server ?? ownServer) === name}
+      {const selected = $derived((server ?? ownServer) === name)}
       <span class="server">
         <Pill
           variant={selected ? 'primary' : 'outline'}
           aria-pressed={selected}
           onclick={() => {
             browse(name);
-          }}>{name}</Pill
+          }}
         >
+          {name}
+        </Pill>
         {#if added.includes(name) && name !== ownServer}
           <IconButton
             variant="ghost"
@@ -205,15 +220,19 @@
             adding = false;
             newServer = '';
             serverError = null;
-          }}>{i18n.t('common.cancel')}</Button
+          }}
         >
+          {i18n.t('common.cancel')}
+        </Button>
       </form>
     {:else}
       <Pill
         onclick={() => {
           adding = true;
-        }}><PlusIcon size={14} />{i18n.t('room.directoryAddServer')}</Pill
+        }}
       >
+        <PlusIcon size={14} />{i18n.t('room.directoryAddServer')}
+      </Pill>
     {/if}
   </div>
   {#if serverError}
@@ -259,28 +278,62 @@
   {#if directory.rooms.length > 0}
     <ul class="rooms">
       {#each directory.rooms as room (room.room_id)}
-        {@const joined = joinedIds.has(room.room_id)}
-        {@const action = lobbyAction(room.join_rule, invitedIds.has(room.room_id))}
+        {const joined = $derived(joinedIds.has(room.room_id))}
+        {const action = $derived(lobbyAction(room.join_rule, invitedIds.has(room.room_id)))}
         <li class="room">
-          <Avatar id={room.room_id} src={room.avatar_url} name={label(room)} size="small" />
+          <span class="room-avatar">
+            <Avatar
+              id={room.room_id}
+              src={room.avatar_url}
+              name={label(room)}
+              openable={true}
+              size="small"
+            />
+          </span>
           <div class="room-text">
-            <span class="room-name">
-              {label(room)}
+            <span class={['room-name', { forum: room.room_kind === 'forum' }]}>
+              <span class="room-label">{label(room)}</span>
+              {#if room.room_kind === 'forum'}<span class="badge">
+                  {i18n.t('forum.experimentalLabel')}
+                </span>{/if}
+              {#if room.room_kind === 'calendar'}<span class="badge">
+                  {i18n.t('calendar.label')}
+                </span>{/if}
               {#if room.room_kind === 'space'}<span class="badge">{i18n.t('nav.space')}</span>{/if}
-              {#if room.room_kind === 'voice'}<span class="badge">{i18n.t('common.voiceRoom')}</span
-                >{/if}
+              {#if room.room_kind === 'voice'}<span class="badge">
+                  {i18n.t('common.voiceRoom')}
+                </span>{/if}
             </span>
             <span class="room-meta">
-              <span class="members"
-                >{i18n.t('room.lobbyMembers', { count: room.num_joined_members })}</span
-              >
+              <span class="members">
+                {i18n.t('room.lobbyMembers', { count: room.num_joined_members })}
+              </span>
               {#if room.canonical_alias}
-                <span class="divider" aria-hidden="true">|</span><span class="alias"
-                  >{room.canonical_alias}</span
-                >
+                <span class="divider" aria-hidden="true">|</span><span class="alias">
+                  {redact(room.canonical_alias)}
+                </span>
               {/if}
             </span>
-            {#if room.topic}<span class="room-topic">{room.topic}</span>{/if}
+            {#if room.topic}
+              <button
+                type="button"
+                class="room-topic"
+                onclick={() => {
+                  selectedTopic = {
+                    roomId: room.room_id,
+                    name: label(room),
+                    topic: room.topic ?? '',
+                    avatarUrl: room.avatar_url ?? null,
+                    canonicalAlias: room.canonical_alias ?? null,
+                    numJoinedMembers: room.num_joined_members,
+                    joinRule: room.join_rule,
+                  };
+                  topicOpen = true;
+                }}
+              >
+                {room.topic}
+              </button>
+            {/if}
           </div>
           <div class="room-actions">
             {#if joined}
@@ -337,6 +390,54 @@
     />
   {/if}
 </section>
+
+<DialogFrame bind:open={topicOpen} variant="verification" label={i18n.t('room.lobbyTopicTitle')}>
+  <div class="dialog-body topic-dialog">
+    {#if selectedTopic}
+      <div class="topic-room">
+        <span class="room-avatar">
+          <Avatar
+            id={selectedTopic.roomId}
+            src={selectedTopic.avatarUrl}
+            name={selectedTopic.name}
+            openable={true}
+          />
+        </span>
+        <div class="topic-room-text">
+          <h2>{selectedTopic.name}</h2>
+          {#if selectedTopic.canonicalAlias}
+            <span>{redact(selectedTopic.canonicalAlias)}</span>
+          {/if}
+          <span class="topic-room-meta">
+            <span>
+              {i18n.t('room.lobbyMembers', {
+                count: selectedTopic.numJoinedMembers,
+              })}
+            </span>
+            {#if selectedTopic.joinRule !== 'unknown'}
+              <span>
+                {i18n.t(`room.joinRule.${selectedTopic.joinRule}`)}
+              </span>
+            {/if}
+          </span>
+        </div>
+      </div>
+    {/if}
+    <div class="topic-full">
+      {selectedTopic?.topic}
+    </div>
+    <DialogActions>
+      <Button
+        variant="ghost"
+        onclick={() => {
+          topicOpen = false;
+        }}
+      >
+        {i18n.t('common.close')}
+      </Button>
+    </DialogActions>
+  </div>
+</DialogFrame>
 
 <style>
   .directory {
@@ -419,19 +520,49 @@
     white-space: nowrap;
   }
 
-  .room-meta,
-  .room-topic {
+  .room-name.forum {
+    flex-wrap: wrap;
+    row-gap: var(--space-050);
+  }
+
+  .room-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .room-meta {
+    align-items: center;
     color: var(--surface-var-on-container);
+    display: flex;
     font-size: var(--font-size-small);
+    gap: var(--space-200);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .room-meta {
-    align-items: center;
-    display: flex;
-    gap: var(--space-200);
+  .room-topic {
+    background: transparent;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .room-topic:hover {
+    color: var(--surface-on-container);
+    text-decoration: underline;
+  }
+
+  .room-topic:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
   }
 
   .badge {
@@ -452,5 +583,43 @@
     display: flex;
     justify-content: center;
     padding: var(--space-500);
+  }
+
+  .topic-room {
+    align-items: center;
+    display: flex;
+    gap: var(--space-300);
+    min-width: 0;
+  }
+
+  .topic-room-text {
+    color: var(--surface-var-on-container);
+    display: grid;
+    font-size: var(--font-size-small);
+    gap: var(--space-050);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .topic-room-text h2 {
+    color: var(--surface-on-container);
+  }
+
+  .topic-room-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-050) var(--space-300);
+  }
+
+  .topic-full {
+    color: var(--surface-var-on-container);
+    line-height: 1.45;
+    margin: 0;
+    overflow: auto;
+    overflow-wrap: break-word;
+  }
+
+  .room-avatar {
+    display: inline-flex;
   }
 </style>

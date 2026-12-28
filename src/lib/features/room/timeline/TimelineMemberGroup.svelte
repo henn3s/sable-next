@@ -53,7 +53,7 @@
   </div>
 {/snippet}
 
-<p class="member-group">
+<article class="member-group" aria-labelledby="{eventsId}-summary">
   <Tooltip label={toggleLabel}>
     {#snippet trigger({ props })}
       <button
@@ -71,8 +71,8 @@
       </button>
     {/snippet}
   </Tooltip>
-  <span
-    >{#each tokens as token, index (index)}{#if token.kind === 'text'}{token.text}{:else if token.kind === 'user'}{#if onSenderProfile}<StateEventSubjectName
+  <span id="{eventsId}-summary">
+    {#each tokens as token, index (index)}{#if token.kind === 'text'}{token.text}{:else if token.kind === 'user'}{#if onSenderProfile}<StateEventSubjectName
             userId={token.userId}
             name={token.name}
             onProfile={onSenderProfile}
@@ -82,10 +82,12 @@
           onclick={() => {
             openSegment = token.segment;
             open = true;
-          }}>{i18n.t('timeline.memberGroup.others', { count: token.count })}</button
-        >{/if}{/each}</span
-  >
-</p>
+          }}
+        >
+          {i18n.t('timeline.memberGroup.others', { count: token.count })}
+        </button>{/if}{/each}
+  </span>
+</article>
 
 <div id={eventsId} inert={!expanded}>
   {#if expanded}
@@ -123,6 +125,12 @@
     gap: var(--timeline-row-gap);
     line-height: var(--line-height-body);
     margin: 0;
+  }
+
+  .member-group:focus-visible {
+    background: var(--bg-container-hover);
+    border-radius: var(--radius);
+    color: var(--bg-on-container);
   }
 
   .state-icon {

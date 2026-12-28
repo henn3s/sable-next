@@ -13,7 +13,7 @@
   import ListBulletsIcon from 'phosphor-svelte/lib/ListBulletsIcon';
   import PlusIcon from 'phosphor-svelte/lib/PlusIcon';
 
-  import type { CalendarView, MemberView } from '#src/generated/protocol';
+  import type { CalendarView } from '#src/generated/protocol';
 
   import { goto } from '$app/navigation';
   import { useCoreClient } from '#lib/core/context.js';
@@ -38,6 +38,7 @@
   import { firstWeekday, formatDate, formatTime } from '#lib/ui/date-time.js';
   import { topicToHtml } from '#lib/model/model.js';
   import { currentLocale, i18n } from '#lib/i18n.js';
+  import { RoomMemberLoader } from '#lib/rooms/room-members.svelte.js';
   import { findRoomByPathId, useRoomList } from '#lib/rooms/room-list.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
@@ -48,6 +49,7 @@
   import PanelHeaderButton from '#lib/ui/primitives/PanelHeaderButton.svelte';
   import RoomBackButton from '#lib/features/room/RoomBackButton.svelte';
   import Spinner from '#lib/ui/primitives/Spinner.svelte';
+  import { Loader } from '#lib/ui/loader.svelte.js';
   import { toasts } from '#lib/ui/toasts.svelte.js';
 
   import {
@@ -88,10 +90,21 @@
   );
   let userId = $derived(core.session?.user_id ?? null);
 
-  let view = $state.raw<CalendarView | null>(null);
-  let failed = $state(false);
+  const calendar = new Loader<CalendarView>(
+    () => core.rpc.calendar.entries({ room_id: resolvedRoomId }),
+    {
+      resetOn: () => resolvedRoomId,
+      onLoad: () => {
+        now = Date.now();
+      },
+      onError: (error) => {
+        console.warn('[sable calendar] loading events failed', error);
+      },
+    }
+  );
+  let view = $derived(calendar.data);
   let permissions = $derived(roomPermissions.get(resolvedRoomId));
-  let members = $state.raw<MemberView[]>([]);
+  const memberLoader = new RoomMemberLoader(core, () => resolvedRoomId);
   let showPast = $state(false);
   let mode = $state(remembered.mode);
   let monthStart = $state(remembered.monthStart ?? startOfMonth(Date.now()));
@@ -153,10 +166,8 @@
 
   $effect(() => {
     const activeRoomId = resolvedRoomId;
-    void load(activeRoomId);
     return core.subscribeEvents((event) => {
-      if (event.type === 'calendar_changed' && event.room_id === activeRoomId)
-        void load(activeRoomId);
+      if (event.type === 'calendar_changed' && event.room_id === activeRoomId) void calendar.load();
     });
   });
 
@@ -166,39 +177,10 @@
     });
   });
 
-  $effect(() => {
-    const activeRoomId = resolvedRoomId;
-    let current = true;
-    core.rpc.members
-      .list({ room_id: activeRoomId, memberships: [] })
-      .then((next) => {
-        if (current) members = next;
-      })
-      .catch((error: unknown) => {
-        console.warn('[sable calendar] loading members failed', error);
-      });
-    return () => {
-      current = false;
-    };
-  });
-
   function people(userIds: readonly string[]): string {
     return new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).format(
-      userIds.map((userId) => memberName(members, userId))
+      userIds.map((userId) => memberName(memberLoader.members, userId))
     );
-  }
-
-  async function load(activeRoomId: string): Promise<void> {
-    try {
-      const next = await core.rpc.calendar.entries({ room_id: activeRoomId });
-      if (activeRoomId !== resolvedRoomId) return;
-      view = next;
-      now = Date.now();
-      failed = false;
-    } catch (error) {
-      console.warn('[sable calendar] loading events failed', error);
-      if (activeRoomId === resolvedRoomId) failed = true;
-    }
   }
 
   interface Day {
@@ -341,7 +323,7 @@
       event: $state.snapshot(event),
       replaces: base?.event_id ?? null,
     });
-    await load(resolvedRoomId);
+    await calendar.load();
   }
 
   async function remove(): Promise<void> {
@@ -355,7 +337,7 @@
         thread_root: null,
       });
       deleting = null;
-      await load(resolvedRoomId);
+      await calendar.load();
     } catch (error) {
       console.warn('[sable calendar] deleting an event failed', error);
       toasts.error(i18n.t('errors.actionFailed'));
@@ -374,7 +356,7 @@
         recurrence_id: occurrence.recurrenceId,
         status,
       });
-      await load(resolvedRoomId);
+      await calendar.load();
     } catch (error) {
       console.warn('[sable calendar] answering failed', error);
       toasts.error(i18n.t('errors.actionFailed'));
@@ -450,14 +432,18 @@
           size="small"
           variant={mode === 'agenda' ? 'primary' : 'ghost'}
           aria-pressed={mode === 'agenda'}
-          onclick={() => (mode = 'agenda')}>{i18n.t('calendar.viewAgenda')}</Button
+          onclick={() => (mode = 'agenda')}
         >
+          {i18n.t('calendar.viewAgenda')}
+        </Button>
         <Button
           size="small"
           variant={mode === 'month' ? 'primary' : 'ghost'}
           aria-pressed={mode === 'month'}
-          onclick={() => (mode = 'month')}>{i18n.t('calendar.viewMonth')}</Button
+          onclick={() => (mode = 'month')}
         >
+          {i18n.t('calendar.viewMonth')}
+        </Button>
       </div>
       {#if mode === 'agenda'}
         <div class="calendar-segment" role="group" aria-label={i18n.t('calendar.range')}>
@@ -465,14 +451,18 @@
             size="small"
             variant={showPast ? 'ghost' : 'primary'}
             aria-pressed={!showPast}
-            onclick={() => (showPast = false)}>{i18n.t('calendar.upcoming')}</Button
+            onclick={() => (showPast = false)}
           >
+            {i18n.t('calendar.upcoming')}
+          </Button>
           <Button
             size="small"
             variant={showPast ? 'primary' : 'ghost'}
             aria-pressed={showPast}
-            onclick={() => (showPast = true)}>{i18n.t('calendar.past')}</Button
+            onclick={() => (showPast = true)}
           >
+            {i18n.t('calendar.past')}
+          </Button>
         </div>
       {/if}
     </div>
@@ -512,8 +502,10 @@
         {#each weeks as week (week[0])}
           <div class="calendar-week" role="row">
             {#each week as day (day)}
-              {@const inMonth = new Date(day).getMonth() === new Date(monthStart).getMonth()}
-              {@const found = chips(day)}
+              {const inMonth = $derived(
+                new Date(day).getMonth() === new Date(monthStart).getMonth()
+              )}
+              {const found = $derived(chips(day))}
               <button
                 type="button"
                 role="gridcell"
@@ -532,9 +524,9 @@
                 <span class="calendar-cell-number">{new Date(day).getDate()}</span>
                 {#each found.slice(0, CHIPS) as entry (`${entry.item.event_id}:${String(entry.start)}`)}
                   <span class={['calendar-chip', { declined: mineOn(entry) === 'declined' }]}>
-                    {#if !entry.item.all_day}<span class="calendar-chip-time"
-                        >{formatTime(entry.start)}</span
-                      >{/if}
+                    {#if !entry.item.all_day}<span class="calendar-chip-time">
+                        {formatTime(entry.start)}
+                      </span>{/if}
                     {entry.item.title || i18n.t('calendar.untitled')}
                   </span>
                 {/each}
@@ -546,9 +538,9 @@
                   </span>
                 {/if}
                 {#if found.length > CHIPS}
-                  <span class="calendar-more"
-                    >{i18n.t('calendar.more', { count: found.length - CHIPS })}</span
-                  >
+                  <span class="calendar-more">
+                    {i18n.t('calendar.more', { count: found.length - CHIPS })}
+                  </span>
                 {/if}
               </button>
             {/each}
@@ -559,10 +551,10 @@
 
     <div class="calendar-list" bind:this={listElement}>
       {#if view === null}
-        {#if failed}
+        {#if calendar.failed}
           <EmptyState title={i18n.t('calendar.loadFailed')}>
             {#snippet actions()}
-              <Button size="small" onclick={() => void load(resolvedRoomId)}>
+              <Button size="small" onclick={() => void calendar.load()}>
                 {i18n.t('common.tryAgain')}
               </Button>
             {/snippet}
@@ -582,19 +574,18 @@
             <h2>{day.label}</h2>
             <ul>
               {#each day.list as occurrence (`${occurrence.item.event_id}:${String(occurrence.start)}`)}
-                {@const item = occurrence.item}
-                {@const tally = tallyRsvps(
-                  view?.rsvps ?? [],
-                  item.uid,
-                  occurrence.recurrenceId,
-                  userId
+                {const item = $derived(occurrence.item)}
+                {const tally = $derived(
+                  tallyRsvps(view?.rsvps ?? [], item.uid, occurrence.recurrenceId, userId)
                 )}
                 <li class="calendar-event">
                   <div class="calendar-event-time">{timeRange(occurrence)}</div>
                   <div class="calendar-event-body">
                     <h3>{item.title || i18n.t('calendar.untitled')}</h3>
                     {#if item.location}
-                      <p class="calendar-event-location">{item.location}</p>
+                      <div class="calendar-event-location">
+                        <FormattedBody html={topicToHtml(item.location)} />
+                      </div>
                     {/if}
                     {#if item.description}
                       <FormattedBody html={topicToHtml(item.description)} />
@@ -912,14 +903,10 @@
     overflow-wrap: anywhere;
   }
 
-  .calendar-event p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
   .calendar-event-location {
     color: var(--surface-var-on-container);
     font-size: var(--font-size-small);
+    overflow-wrap: anywhere;
   }
 
   .calendar-event-people {

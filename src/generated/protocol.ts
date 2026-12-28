@@ -5,6 +5,7 @@ export type AbbreviationView = {
 	term: string,
 	definition: string,
 	cased: boolean,
+	link: string | null,
 };
 
 export type AnimalIdentityView = {
@@ -96,7 +97,6 @@ export type BotCommandInvocation = {
 export type BotCommandMatch = {
 	command: BotCommand,
 	args: string,
-	raw_args: string,
 };
 
 export type BotCommandParameter = {
@@ -185,9 +185,9 @@ export type CallMemberView = {
 	unverified_device: boolean,
 };
 
-export type CallMode = "legacy" | "compatibility" | "matrix_2";
+export type CallMode = "compatibility" | "matrix_2";
 
-export type CallModeReason = "requested" | "sticky_only" | "legacy_peer" | "sticky_peer" | "fresh";
+export type CallModeReason = "requested" | "sticky_only" | "sticky_peer" | "fresh";
 
 export type CallSessionId = number;
 
@@ -236,34 +236,52 @@ export type ConversationLine = {
 /**  Pushed, unsolicited. Never a reply to a command. */
 export type CoreEvent =
 /**  A failure the core logged under `log_id`, for whoever reports errors. */
-({ type: "failure"; log_id: string; context: string; report: ErrorReportView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "rtc"; session_id: string; purpose: RtcPurpose; sender: boolean; signal: RtcSignal }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender_name?: never; session?: never; sharing?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "account_lock_changed"; account_id: string; locked: boolean }) & { avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | {
+({ type: "failure"; log_id: string; context: string; report: ErrorReportView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "rtc"; session_id: string; purpose: RtcPurpose; sender: boolean; signal: RtcSignal }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender_name?: never; session?: never; sharing?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "account_lock_changed"; account_id: string; locked: boolean }) & { avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | {
 	type: "sync_status",
-} & SyncStatus | ({ type: "session_ended"; reason: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "session_tokens_refreshed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } |
+} & SyncStatus | ({ type: "session_ended"; reason: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "session_tokens_refreshed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
 /**  One batch is one render, so it stays batched all the way to the UI. */
 ({ type: "room_list_diff"; subscription: SubscriptionId; diffs: VectorDiff<RoomListItemView>[];
 /**  Built from the rows after `diffs`. */
-sections: RoomSectionsUpdate | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_diff"; subscription: SubscriptionId; diffs: VectorDiff<TimelineItemView>[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "threads_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "thread_reply"; room_id: string; root_id: string; sender: string; timestamp: number }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; sections?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_gap"; room_id: string | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_pagination"; subscription: SubscriptionId; loading: boolean; reached_start: boolean }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_aggregations"; subscription: SubscriptionId; items: TimelineItemView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } |
+sections: RoomSectionsUpdate | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_diff"; subscription: SubscriptionId; diffs: VectorDiff<TimelineItemView>[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
+/**  Changes apply in order to the list the subscription opened with. */
+({ type: "member_list_diff"; subscription: SubscriptionId; changes: MemberListChange[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "pinned_view_diff"; subscription: SubscriptionId; changes: PinnedViewChange[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
+/**  The rules in force for the room the subscription opened on, `None` when there are none. */
+({ type: "room_rules_view"; subscription: SubscriptionId; rules: RoomRulesView | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "thread_sidebar_view_diff"; subscription: SubscriptionId; changes: ThreadSidebarChange[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
+/**  Whether the space the subscription opened on hides bridge badges for everyone. */
+({ type: "space_bridge_badges_view"; subscription: SubscriptionId; hidden: boolean }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "threads_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "thread_reply"; room_id: string; root_id: string; sender: string; timestamp: number }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; rules?: never; sections?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_gap"; room_id: string | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_pagination"; subscription: SubscriptionId; loading: boolean; reached_start: boolean }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "timeline_aggregations"; subscription: SubscriptionId; items: TimelineItemView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
 /**
  *  Our own user excluded. Absolute, so an empty list replaces the previous
  *  one. Sent for every joined room, since a room list row shows it too.
  */
-({ type: "typing"; room_id: string; user_ids: string[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never } |
+({ type: "typing"; room_id: string; user_ids: string[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never } |
 /**  Pushed on every change, so the UI never polls to notice it is verified. */
-({ type: "encryption_status"; status: EncryptionStatusView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "key_backup_download"; download: KeyBackupDownloadView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "devices_changed"; devices: DeviceView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } |
+({ type: "encryption_status"; status: EncryptionStatusView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "key_backup_download"; download: KeyBackupDownloadView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "devices_changed"; devices: DeviceView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
+/**  Every media upload in flight in this session, replaced whole on change. */
+({ type: "uploads_changed"; uploads: UploadsView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } |
+/**  Every listed task of this session, replaced whole on change. */
+({ type: "tasks_changed"; tasks: TaskView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
 /**  Fetched once per session start. `None` when the homeserver has no OAuth. */
-({ type: "oauth_metadata"; metadata: OAuthMetadataView | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "search_coverage"; coverage: SearchCoverageView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "search_sharing"; sharing: SearchSharingView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "notification"; notification: NotificationView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "notification_settings_changed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "inbox_changed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "account_data_changed"; event_type: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "personas_changed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "space_sidebar_changed"; items: SidebarItemView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } |
+({ type: "oauth_metadata"; metadata: OAuthMetadataView | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "search_coverage"; coverage: SearchCoverageView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "search_sharing"; sharing: SearchSharingView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "notification"; notification: NotificationView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "notification_settings_changed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "inbox_changed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "account_data_changed"; event_type: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "personas_changed" }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "space_sidebar_changed"; items: SidebarItemView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
 /**  A calendar entry, an answer or a redaction arrived in a calendar room. */
-({ type: "room_widgets_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "widget_room_event"; event: unknown }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "widget_to_device"; event: unknown; encrypted: boolean }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "calendar_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "room_cosmetics_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "room_rules_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "power_levels_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "nicknames_changed"; user_ids: string[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never } | ({ type: "profile_changed"; room_id: string; user_id: string; display_name: string | null; avatar_url: string | null }) & { account_id?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_ids?: never } |
+({ type: "room_widgets_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "widget_room_event"; event: unknown }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "widget_to_device"; event: unknown; encrypted: boolean }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "calendar_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "room_cosmetics_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "room_rules_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "power_levels_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "nicknames_changed"; user_ids: string[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never } | ({ type: "profile_changed"; room_id: string; user_id: string; display_name: string | null; avatar_url: string | null }) & { account_id?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_ids?: never } |
 /**  A member event of any kind arrived: join, leave, kick, ban, invite or a profile change. */
 ({ type: "members_changed"; room_id: string;
 /**  The member as of this event. `None` asks for a full reload. */
-member: MemberView | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "bot_commands_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "image_packs_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } |
+member: MemberView | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "bot_commands_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "image_packs_changed"; room_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } |
 /**  An incoming request arrives unsolicited. There is no other prompt. */
-({ type: "verification"; user_id: string; flow_id: string; state: VerificationView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_ids?: never } | ({ type: "qr_login"; grant: boolean; progress: QrLoginProgressView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "call_encryption_key"; session: CallSessionId; identity: string; key_index: number; key: string; own: boolean; backend_id: string | null }) & { account_id?: never; avatar_url?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; items?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "call_backends"; session: CallSessionId; revision: number; publisher_id: string; backends: CallBackendView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "call_signaling_error"; session: CallSessionId; stage: CallSignalingStage; fatal: boolean }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; source?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "call_members"; session: CallSessionId; members: CallMemberView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "incoming_call"; room_id: string; notification_event_id: string; sender: string; sender_name: string | null; room_name: string | null; ring: boolean; has_video: boolean; expires_at_ms: number }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; fatal?: never; flow_id?: never; grant?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; root_id?: never; sections?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "incoming_call_ended"; notification_event_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; total?: never; user_id?: never; user_ids?: never } | ({ type: "media_progress"; source: string; current: number; total: number }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; timestamp?: never; user_id?: never; user_ids?: never } |
+({ type: "verification"; user_id: string; flow_id: string; state: VerificationView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_ids?: never } | ({ type: "qr_login"; grant: boolean; progress: QrLoginProgressView }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "call_encryption_key"; session: CallSessionId; identity: string; key_index: number; key: string; own: boolean; backend_id: string | null }) & { account_id?: never; avatar_url?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; items?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "call_backends"; session: CallSessionId; revision: number; publisher_id: string; backends: CallBackendView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "call_signaling_error"; session: CallSessionId; stage: CallSignalingStage; fatal: boolean }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "call_ended"; session: CallSessionId }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "call_members"; session: CallSessionId; members: CallMemberView[] }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "call_reaction"; session: CallSessionId; user_id: string; device_id: string; emoji: string; name: string; sound: string | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_ids?: never } | ({ type: "incoming_call"; room_id: string; notification_event_id: string; sender: string; sender_name: string | null; room_name: string | null; ring: boolean; has_video: boolean; expires_at_ms: number }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; fatal?: never; flow_id?: never; grant?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; root_id?: never; rules?: never; sections?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "incoming_call_ended"; notification_event_id: string }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_id?: never; user_ids?: never } | ({ type: "media_progress"; source: string; current: number; total: number }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; last_active_ago?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; presence?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; stage?: never; state?: never; status?: never; status_message?: never; subscription?: never; tasks?: never; timestamp?: never; uploads?: never; user_id?: never; user_ids?: never } |
 /**  Never arrives on a homeserver with presence disabled. */
-({ type: "presence"; user_id: string; presence: PresenceView; status_message: string | null; last_active_ago: number | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; context?: never; coverage?: never; current?: never; devices?: never; diffs?: never; display_name?: never; download?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; identity?: never; items?: never; key?: never; key_index?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; notification?: never; notification_event_id?: never; own?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; source?: never; stage?: never; state?: never; status?: never; subscription?: never; timestamp?: never; total?: never; user_ids?: never };
+({ type: "presence"; user_id: string; presence: PresenceView; status_message: string | null; last_active_ago: number | null }) & { account_id?: never; avatar_url?: never; backend_id?: never; backends?: never; changes?: never; context?: never; coverage?: never; current?: never; device_id?: never; devices?: never; diffs?: never; display_name?: never; download?: never; emoji?: never; encrypted?: never; event?: never; event_type?: never; expires_at_ms?: never; fatal?: never; flow_id?: never; grant?: never; has_video?: never; hidden?: never; identity?: never; items?: never; key?: never; key_index?: never; loading?: never; locked?: never; log_id?: never; member?: never; members?: never; metadata?: never; name?: never; notification?: never; notification_event_id?: never; own?: never; progress?: never; publisher_id?: never; purpose?: never; reached_start?: never; reason?: never; report?: never; revision?: never; ring?: never; room_id?: never; room_name?: never; root_id?: never; rules?: never; sections?: never; sender?: never; sender_name?: never; session?: never; session_id?: never; sharing?: never; signal?: never; sound?: never; source?: never; stage?: never; state?: never; status?: never; subscription?: never; tasks?: never; timestamp?: never; total?: never; uploads?: never; user_ids?: never };
 
 export type CreateJoinRuleView = "public" | "invite" | "knock" | "restricted" | "knock_restricted";
+
+export type DearrowFallbackView = "original" | "youtube_autogen" | "random";
+
+export type DearrowOptionsView = {
+	/**  What to show for a video without a thumbnail on `DeArrow`. */
+	fallback: DearrowFallbackView,
+	frame: YoutubeFrameView,
+};
 
 export type DefaultNotificationModesView = {
 	direct: NotificationModeView,
@@ -324,6 +342,8 @@ export type EditVersionView = {
 	body: string,
 	html: string,
 };
+
+export type EmbedLinkView = { provider: "youtube"; id: string; start: number | null } | { provider: "tiktok"; id: string; handle: string } | { provider: "tiktok_short" } | { provider: "instagram"; code: string; reel: boolean };
 
 export type EmojiView = {
 	symbol: string,
@@ -432,9 +452,10 @@ export type GalleryAttachmentView = {
 	mime: string,
 	info: AttachmentInfoView | null,
 	spoiler: boolean,
+	alt: string | null,
 };
 
-export type GalleryItemView = { kind: "image"; filename: string; caption: string | null; source: string; mime: string | null; width: number | null; height: number | null; size: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null } | { kind: "video"; filename: string; caption: string | null; source: string; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null } | { kind: "audio"; filename: string; caption: string | null; source: string; mime: string | null; duration_ms: number | null; waveform: number[] | null } | { kind: "file"; filename: string; caption: string | null; source: string; mime: string | null; size: number | null };
+export type GalleryItemView = { kind: "image"; filename: string; caption: string | null; source: string; mime: string | null; width: number | null; height: number | null; size: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null; alt: string | null } | { kind: "video"; filename: string; caption: string | null; source: string; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null } | { kind: "audio"; filename: string; caption: string | null; source: string; mime: string | null; duration_ms: number | null; waveform: number[] | null } | { kind: "file"; filename: string; caption: string | null; source: string; mime: string | null; size: number | null };
 
 export type GestureView = "hug" | "cuddle" | "wave" | "poke" | "headpat";
 
@@ -607,7 +628,7 @@ export type JoinRequestRoomView = {
  *  not settable here.
  */
 export type JoinRuleView = "public" | "invite" |
-/**  Anyone may ask. A member approves. */
+/**  Anyone may ask. Someone who can invite approves. */
 "knock" | "restricted" | "knock_restricted";
 
 export type KeyBackupDownloadState = "downloading" | "importing" | "complete" | "failed";
@@ -665,6 +686,13 @@ export type LatestEventView = {
  */
 export type LayoutRef = { kind: "space"; room_id: string; folder_id: string | null } | { kind: "folder"; folder_id: string };
 
+export type LinkEmbedView = {
+	url: string,
+	title: string | null,
+	author: string | null,
+	thumbnail: string | null,
+};
+
 export type LiteralValue = boolean | number | string | RoomReference;
 
 export type LobbyAction = "join" | "knock";
@@ -692,6 +720,10 @@ export type MediaPreviewConfigView = {
 export type MediaPreviewsView = "on" |
 /**  Only in rooms that are not public. */
 "private" | "off";
+
+export type MemberListChange = { op: "upsert"; member: MemberView } |
+/**  The core reloaded the whole list. */
+{ op: "reset"; members: MemberView[] };
 
 export type MemberLookEdit = {
 	display_name: FieldEdit,
@@ -1005,6 +1037,12 @@ export type PinReadStateView = {
 	/**  Pins added since this account last looked. */
 	fresh_ids: string[],
 };
+
+export type PinnedViewChange =
+/**  The pinned list or the read state changed. Items of pins no longer listed are dropped. */
+{ op: "pins"; pins: PinReadStateView } |
+/**  `settled` lists every id asked for, including those no item could be found for. */
+{ op: "resolved"; items: TimelineItemView[]; settled: string[] };
 
 export type PluralkitImportView = {
 	id: string,
@@ -1392,7 +1430,7 @@ export type ResolvedQuery = {
 	matches_nothing: boolean,
 };
 
-export type RoomAttachmentContentView = { kind: "image"; filename: string; source: string; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null } | { kind: "video"; filename: string; source: string; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null } | { kind: "file"; filename: string; source: string; mime: string | null; size: number | null } | { kind: "link"; urls: string[]; body: string };
+export type RoomAttachmentContentView = { kind: "image"; filename: string; source: string; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null; alt: string | null } | { kind: "video"; filename: string; source: string; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null } | { kind: "file"; filename: string; source: string; mime: string | null; size: number | null } | { kind: "link"; urls: string[]; body: string };
 
 export type RoomAttachmentKind = "media" | "file" | "link";
 
@@ -1442,6 +1480,8 @@ export type RoomListItemView = {
 	topic: string | null,
 	/**  The topic's `text/html` representation, sanitised. */
 	topic_html: string | null,
+	/**  The topic as plain text, read from its HTML when it has one. */
+	topic_preview: string | null,
 	avatar_url: string | null,
 	/**  The name, alias or id, or the nickname of a one-to-one room's other person. */
 	display_name: string,
@@ -1558,6 +1598,8 @@ export type RoomPreviewView = {
 	topic: string | null,
 	/**  The topic's `text/html` representation, sanitised. */
 	topic_html: string | null,
+	/**  The topic as plain text, read from its HTML when it has one. */
+	topic_preview: string | null,
 	avatar_url: string | null,
 	room_kind: RoomKind | null,
 	/**  `null` when the server did not say. */
@@ -1566,6 +1608,9 @@ export type RoomPreviewView = {
 	/**  `null` when this account has no membership in the room. */
 	state: RoomStateView | null,
 	via: RoomPreviewViaView,
+	/**  `null` when the source could not tell. */
+	encrypted: boolean | null,
+	room_version: string | null,
 };
 
 export type RoomReference = {
@@ -1769,6 +1814,9 @@ export type ScheduledMessageView = {
 	formatted: string | null,
 	delay_ms: number,
 	delivery_ts: number | null,
+	in_reply_to: string | null,
+	silent_reply: boolean,
+	thread_root: string | null,
 };
 
 export type SealStateView = "plain" | "sealed" | "locked";
@@ -1971,6 +2019,7 @@ export type SendAttachmentRequest = {
 	formatted_caption?: string | null,
 	info?: AttachmentInfoView | null,
 	spoiler?: boolean,
+	alt?: string | null,
 } & Outgoing;
 
 export type SendBlockView = { kind: "identity_changed"; user_ids: string[] } | { kind: "verify_this_device" };
@@ -2135,7 +2184,7 @@ export type SsoIdentityProviderView = {
 
 export type StateChangeView = { kind: "room_name"; name: string | null; previous: string | null } | { kind: "room_topic"; topic: string | null } | { kind: "room_avatar"; removed: boolean } | { kind: "pinned_events"; added: string[]; removed: string[]; total: number } |
 /**  MSC3401. An update that neither joins nor leaves carries no change. */
-{ kind: "call_membership"; joined: boolean } | { kind: "room_rules"; removed: boolean };
+{ kind: "call_membership"; joined: boolean } | { kind: "room_rules"; removed: boolean } | { kind: "guest_access"; allowed: boolean } | { kind: "join_rule"; rule: RoomJoinRuleView } | { kind: "history_visibility"; visibility: HistoryVisibilityView };
 
 /**
  *  MSC4426 status. The emoji is optional here even though the MSC requires
@@ -2161,9 +2210,32 @@ export type TargetSuggestion = {
 	value: string,
 };
 
+/**
+ *  Two tasks of the same kind are attempts at the same thing, so a success clears the
+ *  failure an earlier attempt left.
+ */
+export type TaskKind =
+/**  The room list has nothing to show yet. */
+{ type: "first_sync" } | { type: "join";
+/**  As the caller gave it, a room id or an alias. */
+address: string };
+
+/**  A long operation listed for the user once it turned out slow. */
+export type TaskView = {
+	id: number,
+	kind: TaskKind,
+	/**  `None` while the task runs. */
+	failure: RpcCode | null,
+};
+
 export type TermsPolicyView = {
 	url: string,
 	name: string,
+};
+
+export type ThreadMentionView = {
+	timestamp: number,
+	unread: boolean,
 };
 
 export type ThreadReadDiagnostics = {
@@ -2181,6 +2253,21 @@ export type ThreadReplyView = {
 	sender: string,
 	timestamp: number,
 };
+
+export type ThreadSidebarChange =
+/**  The pinned and dismissed threads, as this account has them. */
+{ op: "document"; pins: ThreadRefView[]; dismissed: ThreadRefView[] } |
+/**
+ *  A thread the sidebar may list. `active` is set when the account took part in it or was
+ *  mentioned in it and has not dismissed it, and `timestamp` is then that activity.
+ *  `root` is only sent when it changed.
+ */
+{ op: "thread"; room_id: string; root_id: string; timestamp: number; active: boolean; mention: ThreadMentionView | null; root: TimelineItemView | null } | { op: "removed"; room_id: string; root_id: string } |
+/**
+ *  Discovery for these rooms, or for every room when `room_ids` is `None`, may have missed
+ *  activity, so the next `discover_threads` for them loads again.
+ */
+{ op: "stale"; room_ids: string[] | null };
 
 export type ThreadSidebarView = {
 	pins: ThreadRefView[],
@@ -2220,13 +2307,13 @@ msgtype: MessageKind; edited: boolean;
  */
 jumbo: number | null } | { kind: "image"; filename: string; caption: string | null;
 /**  Sanitised display HTML for a formatted caption, when present. */
-html: string | null; source: string; external_url: string | null; mime: string | null; width: number | null; height: number | null; size: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null; animated: boolean | null } | { kind: "video"; filename: string; caption: string | null;
+html: string | null; edited: boolean; source: string; external_url: string | null; mime: string | null; width: number | null; height: number | null; size: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null; alt: string | null; animated: boolean | null } | { kind: "video"; filename: string; caption: string | null;
 /**  Sanitised display HTML for a formatted caption, when present. */
-html: string | null; source: string; external_url: string | null; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null; playback: VideoPlaybackView | null } | { kind: "audio"; filename: string; caption: string | null;
+html: string | null; edited: boolean; source: string; external_url: string | null; mime: string | null; width: number | null; height: number | null; blurhash: string | null; thumbnail: string | null; spoiler: string | null; playback: VideoPlaybackView | null } | { kind: "audio"; filename: string; caption: string | null;
 /**  Sanitised display HTML for a formatted caption, when present. */
-html: string | null; source: string; external_url: string | null; mime: string | null; duration_ms: number | null; waveform: number[] | null; voice: boolean; metadata: AudioMetadataView | null } | { kind: "file"; filename: string; caption: string | null;
+html: string | null; edited: boolean; source: string; external_url: string | null; mime: string | null; duration_ms: number | null; waveform: number[] | null; voice: boolean; metadata: AudioMetadataView | null } | { kind: "file"; filename: string; caption: string | null;
 /**  Sanitised display HTML for a formatted caption, when present. */
-html: string | null; source: string; external_url: string | null; mime: string | null; size: number | null } | { kind: "sticker"; body: string; source: string; mime: string | null; width: number | null; height: number | null } |
+html: string | null; edited: boolean; source: string; external_url: string | null; mime: string | null; size: number | null } | { kind: "sticker"; body: string; source: string; mime: string | null; width: number | null; height: number | null } |
 /**
  *  The coordinates are absent for a `geo:` URI we cannot read; `geo_uri` is
  *  passed through as sent either way.
@@ -2401,6 +2488,13 @@ export type UploadProgressView = {
 	total: number,
 };
 
+export type UploadsView = {
+	loaded: number,
+	total: number,
+	/**  Set on the one update that follows an upload failing for good. */
+	failed: boolean,
+};
+
 export type UrlPreviewVideoView = {
 	source: string,
 	mime: string | null,
@@ -2487,7 +2581,7 @@ initiated_by_us: boolean } |
 /**  `decimals` is the fallback when the other side refused emoji. */
 { phase: "compare"; emojis: EmojiView[]; decimals: [number, number, number] } |
 /**  We said they match, but the other side has not. */
-{ phase: "confirmed" } | { phase: "done" } | { phase: "cancelled"; reason: string };
+{ phase: "confirmed" } | { phase: "done" } | { phase: "cancelled"; reason: string } | { phase: "accepted_elsewhere" };
 
 export type ViaSplit = {
 	href: string,
@@ -2524,6 +2618,8 @@ export type WebPusherView = {
 	auth: string,
 	event_id_only: boolean,
 };
+
+export type YoutubeFrameView = "start" | "middle" | "end";
 
 export type ZonedInstant = {
 	instant: number,
@@ -2606,6 +2702,7 @@ export type Rpc = {
     setPresence: (params: {
 	presence: PresenceView,
 	status_message?: string | null,
+	keep_status_message?: boolean,
 }) => Promise<null>;
     setDeviceActivity: (params: {
 	active: boolean,
@@ -2633,7 +2730,6 @@ export type Rpc = {
 	room_id: string,
 	dismissed: boolean,
 }) => Promise<string[]>;
-    threadSidebar: (params?: Record<string, never>) => Promise<ThreadSidebarView>;
     setThreadPin: (params: {
 	room_id: string,
 	event_id: string,
@@ -2659,7 +2755,7 @@ export type Rpc = {
 }) => Promise<MediaPreviewConfigView>;
     setRoomMediaPreviews: (params: {
 	room_id: string,
-	media_previews: MediaPreviewsView | null,
+	media_previews?: MediaPreviewsView | null,
 }) => Promise<MediaPreviewConfigView>;
     dmSpaces: (params?: Record<string, never>) => Promise<DmSpaceLink[]>;
     setDmSpaces: (params: {
@@ -2702,7 +2798,7 @@ export type Rpc = {
 	username: string,
 	password: string,
 	registration_email?: string | null,
-	registration_token: string | null,
+	registration_token?: string | null,
 	device_display_name?: string | null,
 }) => Promise<RegistrationResultView>;
     requestRegistrationEmail: (params: {
@@ -2753,7 +2849,7 @@ export type Rpc = {
     startQrLogin: (params: {
 	homeserver?: string | null,
 	redirect_uri: string,
-	scanned: string | null,
+	scanned?: string | null,
 }) => Promise<null>;
     startQrGrant: (params: {
 	scanned?: string | null,
@@ -2824,6 +2920,19 @@ export type Rpc = {
     setDeafened: (params: {
 	session: CallSessionId,
 	deafened: boolean,
+}) => Promise<null>;
+    sendReaction: (params: {
+	session: CallSessionId,
+	emoji: string,
+	name: string,
+	sound?: string | null,
+}) => Promise<null>;
+    reactionSound: (params: {
+	source: string,
+}) => Promise<string>;
+    ownKeyInUse: (params: {
+	session: CallSessionId,
+	key_index: number,
 }) => Promise<null>;
     decline: (params: {
 	room_id: string,
@@ -2939,6 +3048,12 @@ export type Rpc = {
 	room_id: string,
 	memberships?: MembershipView[],
 }) => Promise<MemberView[]>;
+    subscribe: (params: {
+	room_id: string,
+}) => Promise<{
+	subscription: SubscriptionId,
+	members: MemberView[],
+}>;
     joinRequests: (params?: Record<string, never>) => Promise<{
 	rooms: JoinRequestRoomView[],
 	failed: boolean,
@@ -3076,7 +3191,7 @@ export type Rpc = {
 	url: string,
 	body: string,
 	width?: number | null,
-	height: number | null,
+	height?: number | null,
 	mimetype: string,
 	size?: number | null,
 	in_reply_to?: string | null,
@@ -3100,7 +3215,7 @@ export type Rpc = {
 	event_id?: string | null,
 	transaction_id?: string | null,
 	body: string,
-	formatted: string | null,
+	formatted?: string | null,
 	kind?: MessageKind,
 	media_caption?: boolean,
 	thread_root?: string | null,
@@ -3135,7 +3250,6 @@ export type Rpc = {
 	shortcode?: string | null,
 	thread_root?: string | null,
 	subscription?: SubscriptionId | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     sendLocation: (params: {
 	room_id: string,
@@ -3174,6 +3288,9 @@ export type Rpc = {
 	formatted?: string | null,
 	delay_ms: number,
 	persona?: PerMessageProfileView | null,
+	in_reply_to?: string | null,
+	silent_reply?: boolean,
+	thread_root?: string | null,
 }) => Promise<string>;
     scheduleAttachment: (params: {
 	room_id: string,
@@ -3183,8 +3300,12 @@ export type Rpc = {
 	size: number,
 	info?: AttachmentInfoView | null,
 	spoiler?: boolean,
+	alt?: string | null,
 	delay_ms: number,
 	persona?: PerMessageProfileView | null,
+	in_reply_to?: string | null,
+	silent_reply?: boolean,
+	thread_root?: string | null,
 }) => Promise<string>;
     scheduled: (params: {
 	room_id?: string | null,
@@ -3212,19 +3333,16 @@ export type Rpc = {
 	/**  The ids of the chosen answers. */
 	answers: string[],
 	thread_root?: string | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     endPoll: (params: {
 	room_id: string,
 	event_id: string,
 	thread_root?: string | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     sendGesture: (params: {
 	room_id: string,
 	gesture: GestureView,
 	target?: string | null,
-	persona?: PerMessageProfileView | null,
 }) => Promise<null>;
     urlPreview: (params: {
 	url: string,
@@ -3232,6 +3350,12 @@ export type Rpc = {
 	service?: string | null,
 	tunnel?: boolean,
 }) => Promise<UrlPreviewView | null>;
+    linkEmbed: (params: {
+	url: string,
+	service: string,
+	tunnel: boolean,
+	dearrow?: DearrowOptionsView | null,
+}) => Promise<LinkEmbedView | null>;
     preparePreviewImages: (params: {
 	room_id: string,
 	previews: UrlPreviewView[],
@@ -3280,7 +3404,7 @@ export type Rpc = {
 	room_id: string,
 }) => Promise<null>;
     mediaConfig: (params?: Record<string, never>) => Promise<{
-	upload_size: number,
+	upload_size: number | null,
 }>;
   };
   notifications: {
@@ -3354,6 +3478,7 @@ export type Rpc = {
 }>;
     setOptions: (params: {
 	enabled: boolean,
+	names: boolean,
 	content: boolean,
 	encrypted_content: boolean,
 	sounds: boolean,
@@ -3419,7 +3544,9 @@ export type Rpc = {
 }) => Promise<PackAddressView[]>;
   };
   personas: {
-    list: (params?: Record<string, never>) => Promise<PersonaCatalogView>;
+    list: (params: {
+	stored?: boolean,
+}) => Promise<PersonaCatalogView>;
     save: (params: {
 	persona: PersonaView,
 	base_persona: PersonaView,
@@ -3433,7 +3560,7 @@ export type Rpc = {
 }) => Promise<PersonaView[]>;
     setSelection: (params: {
 	room_id?: string | null,
-	persona_id: string | null,
+	persona_id?: string | null,
 	alternate_avatar_id?: string | null,
 	valid_until?: number | null,
 }) => Promise<null>;
@@ -3454,6 +3581,9 @@ export type Rpc = {
   push: {
     setPusher: (params: {
 	pusher: PusherView,
+}) => Promise<null>;
+    setEmailPusher: (params: {
+	address: string,
 }) => Promise<null>;
     removePusher: (params: {
 	pushkey: string,
@@ -3541,6 +3671,18 @@ export type Rpc = {
     rules: (params: {
 	room_id: string,
 }) => Promise<RoomRulesView | null>;
+    subscribeRules: (params: {
+	room_id: string,
+}) => Promise<{
+	subscription: SubscriptionId,
+	rules: RoomRulesView | null,
+}>;
+    subscribeBridgeBadges: (params: {
+	room_id: string,
+}) => Promise<{
+	subscription: SubscriptionId,
+	hidden: boolean,
+}>;
     acceptRules: (params: {
 	room_id: string,
 	version: number,
@@ -3654,7 +3796,7 @@ export type Rpc = {
 }) => Promise<InviteHistoryView>;
     create: (params: {
 	name?: string | null,
-	topic: string | null,
+	topic?: string | null,
 	kind: RoomKind,
 	/**  Published in the directory, joinable by link. */
 	public: boolean,
@@ -3664,10 +3806,11 @@ export type Rpc = {
 	additional_creators?: string[],
 	/**  Adds an `m.space.child` edge from this space. */
 	parent_space?: string | null,
-	alias: string | null,
-	room_version: string | null,
+	alias?: string | null,
+	room_version?: string | null,
 	join_rule?: CreateJoinRuleView | null,
 	federate: boolean,
+	is_direct?: boolean,
 	predecessor?: string | null,
 }) => Promise<string>;
     createDm: (params: {
@@ -3684,8 +3827,8 @@ export type Rpc = {
 }) => Promise<string>;
     publicRooms: (params: {
 	server?: string | null,
-	search: string | null,
-	since: string | null,
+	search?: string | null,
+	since?: string | null,
 	room_type?: DirectoryRoomType | null,
 }) => Promise<{
 	rooms: PublicRoomView[],
@@ -3723,7 +3866,6 @@ export type Rpc = {
 	alias: string | null,
 	alt_aliases: string[],
 }>;
-    replacedRooms: (params?: Record<string, never>) => Promise<RoomListItemView[]>;
     setTombstone: (params: {
 	room_id: string,
 	replacement_room: string,
@@ -3801,11 +3943,6 @@ export type Rpc = {
 	server: HomeserverSoftwareView | null,
 }>;
     oauthMetadata: (params?: Record<string, never>) => Promise<OAuthMetadataView | null>;
-    requestOpenIdToken: (params?: Record<string, never>) => Promise<{
-	access_token: string,
-	matrix_server_name: string,
-	expires_in: number,
-}>;
     accessToken: (params?: Record<string, never>) => Promise<string | null>;
     openIdToken: (params?: Record<string, never>) => Promise<OpenIdTokenView>;
     syncStatus: (params?: Record<string, never>) => Promise<SyncStatus>;
@@ -3842,7 +3979,7 @@ export type Rpc = {
     knownRooms: (params?: Record<string, never>) => Promise<string[]>;
     networkProxy: (params?: Record<string, never>) => Promise<NetworkProxyView>;
     setNetworkProxy: (params: {
-	proxy: ProxyInput | null,
+	proxy?: ProxyInput | null,
 }) => Promise<null>;
   };
   spaces: {
@@ -3881,7 +4018,7 @@ export type Rpc = {
 }) => Promise<null>;
     setAvatarOverride: (params: {
 	room_id: string,
-	url: string | null,
+	url?: string | null,
 }) => Promise<null>;
     roomHasSpaceParent: (params: {
 	room_id: string,
@@ -3889,6 +4026,10 @@ export type Rpc = {
     unjoinedSpaceParents: (params: {
 	room_id: string,
 }) => Promise<SpaceParentView[]>;
+  };
+  tasks: {
+    list: (params?: Record<string, never>) => Promise<TaskView[]>;
+    dismissFailed: (params?: Record<string, never>) => Promise<null>;
   };
   timeline: {
     subscribeRoomList: (params: {
@@ -3927,6 +4068,11 @@ export type Rpc = {
 }) => Promise<{
 	direction: PaginationDirection,
 	reached_end: boolean,
+	/**
+	 *  The page added items, so a timeline diff carrying them follows. It can arrive after
+	 *  this reply.
+	 */
+	added: boolean,
 }>;
     fetchEventDetails: (params: {
 	room_id: string,
@@ -4023,13 +4169,34 @@ export type Rpc = {
 	event_id: string,
 	pinned: boolean,
 }) => Promise<string[]>;
-    pinReadState: (params: {
-	room_id: string,
-}) => Promise<PinReadStateView>;
     markPinsSeen: (params: {
 	room_id: string,
 	pinned_ids: string[],
 }) => Promise<PinReadStateView>;
+    subscribePins: (params: {
+	room_id: string,
+}) => Promise<{
+	subscription: SubscriptionId,
+	pins: PinReadStateView,
+}>;
+    resolvePins: (params: {
+	subscription: SubscriptionId,
+	start: number,
+	stop: number,
+}) => Promise<null>;
+    subscribeThreadSidebar: (params?: Record<string, never>) => Promise<{
+	subscription: SubscriptionId,
+	sidebar: ThreadSidebarView,
+}>;
+    discoverThreads: (params: {
+	subscription: SubscriptionId,
+	room_ids: string[],
+	/**
+	 *  Whether threads the account took part in or was mentioned in get listed. Pins are
+	 *  resolved either way.
+	 */
+	include_active: boolean,
+}) => Promise<null>;
   };
   widgets: {
     sendDelayedEvent: (params: {
@@ -4104,7 +4271,6 @@ export type RpcMethods = {
   'account.search_user_directory': Rpc['account']['searchUserDirectory'];
   'account.dismissed_invites': Rpc['account']['dismissedInvites'];
   'account.set_invite_dismissed': Rpc['account']['setInviteDismissed'];
-  'account.thread_sidebar': Rpc['account']['threadSidebar'];
   'account.set_thread_pin': Rpc['account']['setThreadPin'];
   'account.set_thread_dismissed': Rpc['account']['setThreadDismissed'];
   'account.bookmarks': Rpc['account']['bookmarks'];
@@ -4150,6 +4316,9 @@ export type RpcMethods = {
   'calls.leave': Rpc['calls']['leave'];
   'calls.set_screen_sharing': Rpc['calls']['setScreenSharing'];
   'calls.set_deafened': Rpc['calls']['setDeafened'];
+  'calls.send_reaction': Rpc['calls']['sendReaction'];
+  'calls.reaction_sound': Rpc['calls']['reactionSound'];
+  'calls.own_key_in_use': Rpc['calls']['ownKeyInUse'];
   'calls.decline': Rpc['calls']['decline'];
   'encryption.status': Rpc['encryption']['status'];
   'encryption.key_backup_status': Rpc['encryption']['keyBackupStatus'];
@@ -4180,6 +4349,7 @@ export type RpcMethods = {
   'encryption.confirm_verification': Rpc['encryption']['confirmVerification'];
   'encryption.cancel_verification': Rpc['encryption']['cancelVerification'];
   'members.list': Rpc['members']['list'];
+  'members.subscribe': Rpc['members']['subscribe'];
   'members.join_requests': Rpc['members']['joinRequests'];
   'members.member': Rpc['members']['member'];
   'members.permissions': Rpc['members']['permissions'];
@@ -4224,6 +4394,7 @@ export type RpcMethods = {
   'messages.end_poll': Rpc['messages']['endPoll'];
   'messages.send_gesture': Rpc['messages']['sendGesture'];
   'messages.url_preview': Rpc['messages']['urlPreview'];
+  'messages.link_embed': Rpc['messages']['linkEmbed'];
   'messages.prepare_preview_images': Rpc['messages']['preparePreviewImages'];
   'messages.event_reactions': Rpc['messages']['eventReactions'];
   'messages.reaction_shortcodes': Rpc['messages']['reactionShortcodes'];
@@ -4282,6 +4453,7 @@ export type RpcMethods = {
   'personas.check_backup': Rpc['personas']['checkBackup'];
   'personas.restore_backup': Rpc['personas']['restoreBackup'];
   'push.set_pusher': Rpc['push']['setPusher'];
+  'push.set_email_pusher': Rpc['push']['setEmailPusher'];
   'push.remove_pusher': Rpc['push']['removePusher'];
   'push.web_pusher_support': Rpc['push']['webPusherSupport'];
   'push.set_web_pusher': Rpc['push']['setWebPusher'];
@@ -4306,6 +4478,8 @@ export type RpcMethods = {
   'room_state.abbreviations': Rpc['room_state']['abbreviations'];
   'room_state.set_abbreviations': Rpc['room_state']['setAbbreviations'];
   'room_state.rules': Rpc['room_state']['rules'];
+  'room_state.subscribe_rules': Rpc['room_state']['subscribeRules'];
+  'room_state.subscribe_bridge_badges': Rpc['room_state']['subscribeBridgeBadges'];
   'room_state.accept_rules': Rpc['room_state']['acceptRules'];
   'room_state.own_rules': Rpc['room_state']['ownRules'];
   'room_state.set_rules': Rpc['room_state']['setRules'];
@@ -4344,7 +4518,6 @@ export type RpcMethods = {
   'rooms.delete_alias': Rpc['rooms']['deleteAlias'];
   'rooms.canonical_alias': Rpc['rooms']['canonicalAlias'];
   'rooms.set_canonical_alias': Rpc['rooms']['setCanonicalAlias'];
-  'rooms.replaced_rooms': Rpc['rooms']['replacedRooms'];
   'rooms.set_tombstone': Rpc['rooms']['setTombstone'];
   'rooms.report': Rpc['rooms']['report'];
   'rooms.set_tag': Rpc['rooms']['setTag'];
@@ -4366,7 +4539,6 @@ export type RpcMethods = {
   'session.reset_local_cache': Rpc['session']['resetLocalCache'];
   'session.homeserver_info': Rpc['session']['homeserverInfo'];
   'session.oauth_metadata': Rpc['session']['oauthMetadata'];
-  'session.request_open_id_token': Rpc['session']['requestOpenIdToken'];
   'session.access_token': Rpc['session']['accessToken'];
   'session.open_id_token': Rpc['session']['openIdToken'];
   'session.sync_status': Rpc['session']['syncStatus'];
@@ -4395,6 +4567,8 @@ export type RpcMethods = {
   'spaces.set_avatar_override': Rpc['spaces']['setAvatarOverride'];
   'spaces.room_has_space_parent': Rpc['spaces']['roomHasSpaceParent'];
   'spaces.unjoined_space_parents': Rpc['spaces']['unjoinedSpaceParents'];
+  'tasks.list': Rpc['tasks']['list'];
+  'tasks.dismiss_failed': Rpc['tasks']['dismissFailed'];
   'timeline.subscribe_room_list': Rpc['timeline']['subscribeRoomList'];
   'timeline.set_room_list_options': Rpc['timeline']['setRoomListOptions'];
   'timeline.subscribe': Rpc['timeline']['subscribe'];
@@ -4418,8 +4592,11 @@ export type RpcMethods = {
   'timeline.room_event_relations': Rpc['timeline']['roomEventRelations'];
   'timeline.pinned_events': Rpc['timeline']['pinnedEvents'];
   'timeline.set_pinned': Rpc['timeline']['setPinned'];
-  'timeline.pin_read_state': Rpc['timeline']['pinReadState'];
   'timeline.mark_pins_seen': Rpc['timeline']['markPinsSeen'];
+  'timeline.subscribe_pins': Rpc['timeline']['subscribePins'];
+  'timeline.resolve_pins': Rpc['timeline']['resolvePins'];
+  'timeline.subscribe_thread_sidebar': Rpc['timeline']['subscribeThreadSidebar'];
+  'timeline.discover_threads': Rpc['timeline']['discoverThreads'];
   'widgets.send_delayed_event': Rpc['widgets']['sendDelayedEvent'];
   'widgets.send_sticky_event': Rpc['widgets']['sendStickyEvent'];
   'widgets.restart_delayed_event': Rpc['widgets']['restartDelayedEvent'];
@@ -4467,7 +4644,6 @@ export function createRpc(call: RpcCall): Rpc {
       searchUserDirectory: (params) => call('account.search_user_directory', params) as ReturnType<Rpc['account']['searchUserDirectory']>,
       dismissedInvites: (params = {}) => call('account.dismissed_invites', params) as ReturnType<Rpc['account']['dismissedInvites']>,
       setInviteDismissed: (params) => call('account.set_invite_dismissed', params) as ReturnType<Rpc['account']['setInviteDismissed']>,
-      threadSidebar: (params = {}) => call('account.thread_sidebar', params) as ReturnType<Rpc['account']['threadSidebar']>,
       setThreadPin: (params) => call('account.set_thread_pin', params) as ReturnType<Rpc['account']['setThreadPin']>,
       setThreadDismissed: (params) => call('account.set_thread_dismissed', params) as ReturnType<Rpc['account']['setThreadDismissed']>,
       bookmarks: (params = {}) => call('account.bookmarks', params) as ReturnType<Rpc['account']['bookmarks']>,
@@ -4519,6 +4695,9 @@ export function createRpc(call: RpcCall): Rpc {
       leave: (params) => call('calls.leave', params) as ReturnType<Rpc['calls']['leave']>,
       setScreenSharing: (params) => call('calls.set_screen_sharing', params) as ReturnType<Rpc['calls']['setScreenSharing']>,
       setDeafened: (params) => call('calls.set_deafened', params) as ReturnType<Rpc['calls']['setDeafened']>,
+      sendReaction: (params) => call('calls.send_reaction', params) as ReturnType<Rpc['calls']['sendReaction']>,
+      reactionSound: (params) => call('calls.reaction_sound', params) as ReturnType<Rpc['calls']['reactionSound']>,
+      ownKeyInUse: (params) => call('calls.own_key_in_use', params) as ReturnType<Rpc['calls']['ownKeyInUse']>,
       decline: (params) => call('calls.decline', params) as ReturnType<Rpc['calls']['decline']>,
     },
     encryption: {
@@ -4553,6 +4732,7 @@ export function createRpc(call: RpcCall): Rpc {
     },
     members: {
       list: (params) => call('members.list', params) as ReturnType<Rpc['members']['list']>,
+      subscribe: (params) => call('members.subscribe', params) as ReturnType<Rpc['members']['subscribe']>,
       joinRequests: (params = {}) => call('members.join_requests', params) as ReturnType<Rpc['members']['joinRequests']>,
       member: (params) => call('members.member', params) as ReturnType<Rpc['members']['member']>,
       permissions: (params) => call('members.permissions', params) as ReturnType<Rpc['members']['permissions']>,
@@ -4599,6 +4779,7 @@ export function createRpc(call: RpcCall): Rpc {
       endPoll: (params) => call('messages.end_poll', params) as ReturnType<Rpc['messages']['endPoll']>,
       sendGesture: (params) => call('messages.send_gesture', params) as ReturnType<Rpc['messages']['sendGesture']>,
       urlPreview: (params) => call('messages.url_preview', params) as ReturnType<Rpc['messages']['urlPreview']>,
+      linkEmbed: (params) => call('messages.link_embed', params) as ReturnType<Rpc['messages']['linkEmbed']>,
       preparePreviewImages: (params) => call('messages.prepare_preview_images', params) as ReturnType<Rpc['messages']['preparePreviewImages']>,
       eventReactions: (params) => call('messages.event_reactions', params) as ReturnType<Rpc['messages']['eventReactions']>,
       reactionShortcodes: (params) => call('messages.reaction_shortcodes', params) as ReturnType<Rpc['messages']['reactionShortcodes']>,
@@ -4652,7 +4833,7 @@ export function createRpc(call: RpcCall): Rpc {
       setSubscriptions: (params) => call('packs.set_subscriptions', params) as ReturnType<Rpc['packs']['setSubscriptions']>,
     },
     personas: {
-      list: (params = {}) => call('personas.list', params) as ReturnType<Rpc['personas']['list']>,
+      list: (params) => call('personas.list', params) as ReturnType<Rpc['personas']['list']>,
       save: (params) => call('personas.save', params) as ReturnType<Rpc['personas']['save']>,
       remove: (params) => call('personas.remove', params) as ReturnType<Rpc['personas']['remove']>,
       reorder: (params) => call('personas.reorder', params) as ReturnType<Rpc['personas']['reorder']>,
@@ -4665,6 +4846,7 @@ export function createRpc(call: RpcCall): Rpc {
     },
     push: {
       setPusher: (params) => call('push.set_pusher', params) as ReturnType<Rpc['push']['setPusher']>,
+      setEmailPusher: (params) => call('push.set_email_pusher', params) as ReturnType<Rpc['push']['setEmailPusher']>,
       removePusher: (params) => call('push.remove_pusher', params) as ReturnType<Rpc['push']['removePusher']>,
       webPusherSupport: (params = {}) => call('push.web_pusher_support', params) as ReturnType<Rpc['push']['webPusherSupport']>,
       setWebPusher: (params) => call('push.set_web_pusher', params) as ReturnType<Rpc['push']['setWebPusher']>,
@@ -4691,6 +4873,8 @@ export function createRpc(call: RpcCall): Rpc {
       abbreviations: (params) => call('room_state.abbreviations', params) as ReturnType<Rpc['room_state']['abbreviations']>,
       setAbbreviations: (params) => call('room_state.set_abbreviations', params) as ReturnType<Rpc['room_state']['setAbbreviations']>,
       rules: (params) => call('room_state.rules', params) as ReturnType<Rpc['room_state']['rules']>,
+      subscribeRules: (params) => call('room_state.subscribe_rules', params) as ReturnType<Rpc['room_state']['subscribeRules']>,
+      subscribeBridgeBadges: (params) => call('room_state.subscribe_bridge_badges', params) as ReturnType<Rpc['room_state']['subscribeBridgeBadges']>,
       acceptRules: (params) => call('room_state.accept_rules', params) as ReturnType<Rpc['room_state']['acceptRules']>,
       ownRules: (params) => call('room_state.own_rules', params) as ReturnType<Rpc['room_state']['ownRules']>,
       setRules: (params) => call('room_state.set_rules', params) as ReturnType<Rpc['room_state']['setRules']>,
@@ -4731,7 +4915,6 @@ export function createRpc(call: RpcCall): Rpc {
       deleteAlias: (params) => call('rooms.delete_alias', params) as ReturnType<Rpc['rooms']['deleteAlias']>,
       canonicalAlias: (params) => call('rooms.canonical_alias', params) as ReturnType<Rpc['rooms']['canonicalAlias']>,
       setCanonicalAlias: (params) => call('rooms.set_canonical_alias', params) as ReturnType<Rpc['rooms']['setCanonicalAlias']>,
-      replacedRooms: (params = {}) => call('rooms.replaced_rooms', params) as ReturnType<Rpc['rooms']['replacedRooms']>,
       setTombstone: (params) => call('rooms.set_tombstone', params) as ReturnType<Rpc['rooms']['setTombstone']>,
       report: (params) => call('rooms.report', params) as ReturnType<Rpc['rooms']['report']>,
       setTag: (params) => call('rooms.set_tag', params) as ReturnType<Rpc['rooms']['setTag']>,
@@ -4759,7 +4942,6 @@ export function createRpc(call: RpcCall): Rpc {
       resetLocalCache: (params = {}) => call('session.reset_local_cache', params) as ReturnType<Rpc['session']['resetLocalCache']>,
       homeserverInfo: (params = {}) => call('session.homeserver_info', params) as ReturnType<Rpc['session']['homeserverInfo']>,
       oauthMetadata: (params = {}) => call('session.oauth_metadata', params) as ReturnType<Rpc['session']['oauthMetadata']>,
-      requestOpenIdToken: (params = {}) => call('session.request_open_id_token', params) as ReturnType<Rpc['session']['requestOpenIdToken']>,
       accessToken: (params = {}) => call('session.access_token', params) as ReturnType<Rpc['session']['accessToken']>,
       openIdToken: (params = {}) => call('session.open_id_token', params) as ReturnType<Rpc['session']['openIdToken']>,
       syncStatus: (params = {}) => call('session.sync_status', params) as ReturnType<Rpc['session']['syncStatus']>,
@@ -4791,6 +4973,10 @@ export function createRpc(call: RpcCall): Rpc {
       roomHasSpaceParent: (params) => call('spaces.room_has_space_parent', params) as ReturnType<Rpc['spaces']['roomHasSpaceParent']>,
       unjoinedSpaceParents: (params) => call('spaces.unjoined_space_parents', params) as ReturnType<Rpc['spaces']['unjoinedSpaceParents']>,
     },
+    tasks: {
+      list: (params = {}) => call('tasks.list', params) as ReturnType<Rpc['tasks']['list']>,
+      dismissFailed: (params = {}) => call('tasks.dismiss_failed', params) as ReturnType<Rpc['tasks']['dismissFailed']>,
+    },
     timeline: {
       subscribeRoomList: (params) => call('timeline.subscribe_room_list', params) as ReturnType<Rpc['timeline']['subscribeRoomList']>,
       setRoomListOptions: (params) => call('timeline.set_room_list_options', params) as ReturnType<Rpc['timeline']['setRoomListOptions']>,
@@ -4815,8 +5001,11 @@ export function createRpc(call: RpcCall): Rpc {
       roomEventRelations: (params) => call('timeline.room_event_relations', params) as ReturnType<Rpc['timeline']['roomEventRelations']>,
       pinnedEvents: (params) => call('timeline.pinned_events', params) as ReturnType<Rpc['timeline']['pinnedEvents']>,
       setPinned: (params) => call('timeline.set_pinned', params) as ReturnType<Rpc['timeline']['setPinned']>,
-      pinReadState: (params) => call('timeline.pin_read_state', params) as ReturnType<Rpc['timeline']['pinReadState']>,
       markPinsSeen: (params) => call('timeline.mark_pins_seen', params) as ReturnType<Rpc['timeline']['markPinsSeen']>,
+      subscribePins: (params) => call('timeline.subscribe_pins', params) as ReturnType<Rpc['timeline']['subscribePins']>,
+      resolvePins: (params) => call('timeline.resolve_pins', params) as ReturnType<Rpc['timeline']['resolvePins']>,
+      subscribeThreadSidebar: (params = {}) => call('timeline.subscribe_thread_sidebar', params) as ReturnType<Rpc['timeline']['subscribeThreadSidebar']>,
+      discoverThreads: (params) => call('timeline.discover_threads', params) as ReturnType<Rpc['timeline']['discoverThreads']>,
     },
     widgets: {
       sendDelayedEvent: (params) => call('widgets.send_delayed_event', params) as ReturnType<Rpc['widgets']['sendDelayedEvent']>,

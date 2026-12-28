@@ -23,6 +23,13 @@
     setHost(tether);
     return tether;
   }
+
+  let hover: MediaQueryList | undefined;
+
+  export function tooltipsCanOpen(): boolean {
+    hover ??= matchMedia('(any-hover: hover)');
+    return hover.matches;
+  }
 </script>
 
 <script lang="ts">
@@ -47,6 +54,7 @@
       <BitsTooltip.Content
         dir={currentDirection()}
         class={payload?.multiline ? 'tooltip tooltip-multiline' : 'tooltip'}
+        data-sable="tooltip"
         side={inlineSide(payload?.side ?? 'top')}
         align={payload?.align ?? 'center'}
         sideOffset={8}
