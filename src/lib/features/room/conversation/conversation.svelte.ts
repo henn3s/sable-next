@@ -9,7 +9,6 @@ import type {
   UrlPreviewView,
 } from '#src/generated/protocol';
 
-import { runtimeConfig } from '#lib/config/runtime-config.js';
 import { t } from '#lib/i18n.js';
 import type { CoreClient, OutgoingMentions } from '#lib/core/client.svelte.js';
 import type {

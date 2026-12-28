@@ -44,7 +44,7 @@
   import ThemeCatalog from './ThemeCatalog.svelte';
   import ThemeTile from './ThemeTile.svelte';
   import { communityFeatures } from '#lib/deployment/links.js';
-  import { fetchCatalogFile, type CatalogEntry } from '#lib/settings/theme-catalog.js';
+  import { CATALOG_URL, fetchCatalogFile, type CatalogEntry } from '#lib/settings/theme-catalog.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
 
   const SLOTS: readonly ResolvedTheme[] = ['light', 'dark'];
@@ -59,7 +59,7 @@
     onThemeChosen,
   }: { onboarding?: boolean; onThemeChosen?: (kind: ResolvedTheme) => void } = $props();
 
-  let catalogAvailable = $derived(communityFeatures());
+  let catalogAvailable = $derived(CATALOG_URL !== null && communityFeatures());
   let catalogOpen = $state(false);
   let installing = $state<string | null>(null);
   let error = $state<string | null>(null);

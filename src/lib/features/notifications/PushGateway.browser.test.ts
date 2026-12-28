@@ -6,6 +6,22 @@ vi.mock('#lib/core/context.js', async () => {
   const mock = await import('#lib/core/__mocks__/context.js');
   return { useCoreClient: () => mock.core, provideCoreClient: vi.fn() };
 });
+vi.mock('#lib/config/runtime-config.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('#lib/config/runtime-config.js')>();
+  return {
+    ...actual,
+    runtimeConfig: () =>
+      Promise.resolve(
+        actual.parseRuntimeConfig({
+          pushNotificationDetails: {
+            pushNotifyUrl: 'https://sygnal.example.test/_matrix/push/v1/notify',
+            vapidPublicKey: 'BCnS4SbHje',
+            webPushAppID: 'org.example.web',
+          },
+        })
+      ),
+  };
+});
 
 import { core } from '#lib/core/__mocks__/context.js';
 import { setPreference } from '#lib/settings/preferences.svelte.js';

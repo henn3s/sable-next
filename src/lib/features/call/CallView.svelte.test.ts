@@ -13,6 +13,8 @@ vi.mock('#lib/platform/overlay-back.svelte.js', () => ({ holdOverlayBack: vi.fn(
 vi.mock('$app/navigation', () => import('#lib/test-support/app-navigation.js'));
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { parseRuntimeConfig } from '#lib/config/runtime-config.js';
+import { configuration } from '#lib/deployment/configuration.svelte.js';
 
 import { preferences } from '#lib/settings/preferences.svelte.js';
 import { goto } from '#lib/test-support/app-navigation.js';
@@ -25,7 +27,11 @@ import type { CallParticipant } from './call-transport';
 import { idleTransportState } from './call-transport';
 import CallViewHarness from './CallViewHarness.test.svelte';
 
+const account = configuration.account;
+
 afterEach(() => {
+  configuration.account = account;
+  pendingReport.current = null;
   vi.restoreAllMocks();
   Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen');
   Reflect.deleteProperty(document, 'fullscreenEnabled');
@@ -311,6 +317,7 @@ test('the debug overlay follows its own switch under developer tools', () => {
 });
 
 test('reporting a problem from a call opens the support room with a call snapshot', async () => {
+  configuration.account = parseRuntimeConfig({ links: { supportRoom: '#general:sable.moe' } });
   mountBothSharing();
   await userEvent.setup().click(screen.getByRole('button', { name: 'Report a problem' }));
   await vi.waitFor(() => {

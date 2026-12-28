@@ -17,6 +17,8 @@ import { toasts } from '#lib/ui/toasts.svelte.js';
 import CustomThemes from './CustomThemes.svelte';
 import { CATALOG_URL } from '#lib/settings/theme-catalog.js';
 
+const catalogTest = test.skipIf(CATALOG_URL === null);
+
 const FILES = 'https://git.sable.moe/SableClient/themes/raw/branch/main/';
 const NIGHT_URL = `${FILES}themes/night.sable.css`;
 const NIGHT = `/*
@@ -127,28 +129,40 @@ test('offers the built-in theme in both slots, chosen by default', () => {
   for (const radio of radios) expect(radio).toBeChecked();
 });
 
-test('onboarding selects one mode and activates a theme chosen from the catalogue', async () => {
-  stubCatalog();
-  const onThemeChosen = vi.fn();
-  render(CustomThemes, { onboarding: true, onThemeChosen });
+test('does not offer a disabled remote catalogue', () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  render(CustomThemes);
 
-  const modes = within(screen.getByRole('radiogroup', { name: 'Theme' }));
-  expect(modes.getAllByRole('radio').map((radio) => radio.textContent.trim())).toEqual([
-    'Light',
-    'Dark',
-  ]);
-  expect(modes.getAllByRole('radio', { checked: true })).toHaveLength(1);
-
-  await user.click(button('Browse more themes'));
-  await vi.waitFor(() => {
-    expect(installButtons()).toHaveLength(2);
-  });
-  await user.click(installButton('Night') ?? document.body);
-  await vi.waitFor(() => {
-    expect(onThemeChosen).toHaveBeenCalledWith('dark');
-  });
-  expect(customThemes.darkThemeId).toBe(customThemes.themes[0]?.id);
+  expect(screen.queryByRole('button', { name: 'Theme catalogue' })).not.toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
 });
+
+catalogTest(
+  'onboarding selects one mode and activates a theme chosen from the catalogue',
+  async () => {
+    stubCatalog();
+    const onThemeChosen = vi.fn();
+    render(CustomThemes, { onboarding: true, onThemeChosen });
+
+    const modes = within(screen.getByRole('radiogroup', { name: 'Theme' }));
+    expect(modes.getAllByRole('radio').map((radio) => radio.textContent.trim())).toEqual([
+      'Light',
+      'Dark',
+    ]);
+    expect(modes.getAllByRole('radio', { checked: true })).toHaveLength(1);
+
+    await user.click(button('Browse more themes'));
+    await vi.waitFor(() => {
+      expect(installButtons()).toHaveLength(2);
+    });
+    await user.click(installButton('Night') ?? document.body);
+    await vi.waitFor(() => {
+      expect(onThemeChosen).toHaveBeenCalledWith('dark');
+    });
+    expect(customThemes.darkThemeId).toBe(customThemes.themes[0]?.id);
+  }
+);
 
 test('keeps the selected installed theme first in the scrollable list', () => {
   replaceCustomThemes({
@@ -194,29 +208,32 @@ test('lists each slot by theme kind, keeping a cross-kind choice', () => {
   expect(names('dark')).toEqual(['Sable (default)', 'Night', 'Dusk']);
 });
 
-test('installs a catalogue theme into its own mode without using it, and undoes it', async () => {
-  stubCatalog();
-  render(CustomThemes);
+catalogTest(
+  'installs a catalogue theme into its own mode without using it, and undoes it',
+  async () => {
+    stubCatalog();
+    render(CustomThemes);
 
-  await openCatalog();
-  expect(screen.queryByText(/elsewhere/)).not.toBeInTheDocument();
-  expect(fetched.some((url) => url.includes('evil.example'))).toBe(false);
+    await openCatalog();
+    expect(screen.queryByText(/elsewhere/)).not.toBeInTheDocument();
+    expect(fetched.some((url) => url.includes('evil.example'))).toBe(false);
 
-  await user.click(installButton('Night') ?? document.body);
-  await vi.waitFor(() => {
-    expect(customThemes.themes.map((theme) => theme.source)).toEqual([NIGHT_URL]);
-  });
-  expect(customThemes.darkThemeId).toBeNull();
-  expect(installButton('Night')).not.toBeInTheDocument();
-  expect(catalogCard('Night').getByText('Installed')).toBeInTheDocument();
+    await user.click(installButton('Night') ?? document.body);
+    await vi.waitFor(() => {
+      expect(customThemes.themes.map((theme) => theme.source)).toEqual([NIGHT_URL]);
+    });
+    expect(customThemes.darkThemeId).toBeNull();
+    expect(installButton('Night')).not.toBeInTheDocument();
+    expect(catalogCard('Night').getByText('Installed')).toBeInTheDocument();
 
-  const toast = toasts.items.find((item) => item.message === 'Night installed');
-  expect(toast?.action?.label).toBe('Undo');
-  toast?.action?.run();
-  expect(customThemes.themes).toEqual([]);
-});
+    const toast = toasts.items.find((item) => item.message === 'Night installed');
+    expect(toast?.action?.label).toBe('Undo');
+    toast?.action?.run();
+    expect(customThemes.themes).toEqual([]);
+  }
+);
 
-test('tapping a card previews it without installing, and Use installs it', async () => {
+catalogTest('tapping a card previews it without installing, and Use installs it', async () => {
   stubCatalog();
   render(CustomThemes);
   await openCatalog();
@@ -242,7 +259,7 @@ test('tapping a card previews it without installing, and Use installs it', async
   expect(customThemes.themes.map((theme) => theme.name)).toEqual(['Night']);
 });
 
-test('undo of back-to-back installs reverts only those installs', async () => {
+catalogTest('undo of back-to-back installs reverts only those installs', async () => {
   replaceCustomThemes({
     themes: [{ id: 'mine', name: 'Mine', kind: 'dark', css: '/* @sable-theme */' }],
     tweaks: [],
@@ -321,7 +338,7 @@ test('arrow keys move the choice within a slot and Delete removes the focused th
   expect(customThemes.themes.map((theme) => theme.id)).toEqual(['night']);
 });
 
-test('a failed catalogue install says so on its own card', async () => {
+catalogTest('a failed catalogue install says so on its own card', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) =>
@@ -340,7 +357,7 @@ test('a failed catalogue install says so on its own card', async () => {
   expect(customThemes.themes).toEqual([]);
 });
 
-test('reopening the catalogue forgets an earlier failed install', async () => {
+catalogTest('reopening the catalogue forgets an earlier failed install', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) =>
@@ -361,7 +378,7 @@ test('reopening the catalogue forgets an earlier failed install', async () => {
   expect(catalogCard('Dawn').queryByRole('alert')).not.toBeInTheDocument();
 });
 
-test('closing the catalogue discards a preview that is still downloading', async () => {
+catalogTest('closing the catalogue discards a preview that is still downloading', async () => {
   stubCatalog();
   render(CustomThemes);
   await openCatalog();
@@ -379,30 +396,33 @@ test('closing the catalogue discards a preview that is still downloading', async
   expect(themePreview.current).toBeNull();
 });
 
-test('the most recently clicked preview wins when downloads finish out of order', async () => {
-  stubCatalog();
-  render(CustomThemes);
-  await openCatalog();
-  const night = Promise.withResolvers<Response>();
-  const dawn = Promise.withResolvers<Response>();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) => (url === NIGHT_URL ? night.promise : dawn.promise))
-  );
+catalogTest(
+  'the most recently clicked preview wins when downloads finish out of order',
+  async () => {
+    stubCatalog();
+    render(CustomThemes);
+    await openCatalog();
+    const night = Promise.withResolvers<Response>();
+    const dawn = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => (url === NIGHT_URL ? night.promise : dawn.promise))
+    );
 
-  await user.click(catalogTile('Night'));
-  await user.click(catalogTile('Dawn'));
-  dawn.resolve(new Response(DAWN));
-  await vi.waitFor(() => {
+    await user.click(catalogTile('Night'));
+    await user.click(catalogTile('Dawn'));
+    dawn.resolve(new Response(DAWN));
+    await vi.waitFor(() => {
+      expect(themePreview.current?.name).toBe('Dawn');
+    });
+    night.resolve(new Response(NIGHT));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
     expect(themePreview.current?.name).toBe('Dawn');
-  });
-  night.resolve(new Response(NIGHT));
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+);
 
-  expect(themePreview.current?.name).toBe('Dawn');
-});
-
-test('leaving settings discards a preview that is still downloading', async () => {
+catalogTest('leaving settings discards a preview that is still downloading', async () => {
   stubCatalog();
   const { unmount } = render(CustomThemes);
   await openCatalog();
@@ -420,7 +440,7 @@ test('leaving settings discards a preview that is still downloading', async () =
   expect(themePreview.current).toBeNull();
 });
 
-test.each(['Revert', 'Use for dark mode'])(
+catalogTest.each(['Revert', 'Use for dark mode'])(
   '%s discards a newer preview that is still downloading',
   async (action) => {
     stubCatalog();
@@ -448,26 +468,29 @@ test.each(['Revert', 'Use for dark mode'])(
   }
 );
 
-test('a superseded preview failure does not clear the current download or show an error', async () => {
-  stubCatalog();
-  render(CustomThemes);
-  await openCatalog();
-  const night = Promise.withResolvers<Response>();
-  const dawn = Promise.withResolvers<Response>();
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) => (url === NIGHT_URL ? night.promise : dawn.promise))
-  );
+catalogTest(
+  'a superseded preview failure does not clear the current download or show an error',
+  async () => {
+    stubCatalog();
+    render(CustomThemes);
+    await openCatalog();
+    const night = Promise.withResolvers<Response>();
+    const dawn = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => (url === NIGHT_URL ? night.promise : dawn.promise))
+    );
 
-  await user.click(catalogTile('Night'));
-  await user.click(catalogTile('Dawn'));
-  night.resolve(new Response('', { status: 500 }));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(installButton('Dawn')).toBeDisabled();
-  expect(catalogCard('Night').queryByRole('alert')).not.toBeInTheDocument();
-  dawn.resolve(new Response(DAWN));
-  await vi.waitFor(() => {
-    expect(themePreview.current?.name).toBe('Dawn');
-  });
-  expect(installButton('Dawn')).toBeEnabled();
-});
+    await user.click(catalogTile('Night'));
+    await user.click(catalogTile('Dawn'));
+    night.resolve(new Response('', { status: 500 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(installButton('Dawn')).toBeDisabled();
+    expect(catalogCard('Night').queryByRole('alert')).not.toBeInTheDocument();
+    dawn.resolve(new Response(DAWN));
+    await vi.waitFor(() => {
+      expect(themePreview.current?.name).toBe('Dawn');
+    });
+    expect(installButton('Dawn')).toBeEnabled();
+  }
+);

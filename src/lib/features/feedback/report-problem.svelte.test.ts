@@ -24,6 +24,7 @@ afterEach(() => {
 });
 
 test('a problem goes to the support room with the app version, platform and details', async () => {
+  configuration.account = parseRuntimeConfig({ links: { supportRoom: '#general:sable.moe' } });
   await reportProblem('Call diagnostics');
 
   expect(goto).toHaveBeenCalledWith(expect.stringContaining('/to/%23general%3Asable.moe'));

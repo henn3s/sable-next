@@ -5,6 +5,7 @@ import { preferences } from './preferences.svelte';
 import type { Preferences } from './definitions';
 import { fingerprint } from './fingerprint';
 import { applySettings, carriesSetting, prepareSettings } from './sync';
+import { CATALOG_URL } from './theme-catalog';
 
 const base: Preferences = { ...preferences };
 
@@ -284,7 +285,7 @@ describe('applySettings', () => {
     }
   );
 
-  describe('catalog themes', () => {
+  describe.skipIf(CATALOG_URL === null)('catalog themes', () => {
     const source = 'https://git.sable.moe/SableClient/themes/raw/branch/main/dark/night.sable.css';
     const catalog = { ...theme('night', oversized()), source };
 

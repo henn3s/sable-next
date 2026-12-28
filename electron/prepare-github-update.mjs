@@ -9,9 +9,7 @@ if (!tag || !version) throw new Error('TAG and VERSION are required');
 
 const repository = process.env.GITHUB_REPOSITORY ?? 'henn3s/sable-next';
 const releaseUrl = `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}`;
-const directory = process.argv[2]
-  ? resolve(process.argv[2])
-  : join(import.meta.dirname, 'release');
+const directory = process.argv[2] ? resolve(process.argv[2]) : join(import.meta.dirname, 'release');
 
 function versionedUrl(value) {
   if (typeof value !== 'string' || value.length === 0) {

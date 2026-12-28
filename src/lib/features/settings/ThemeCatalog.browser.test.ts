@@ -15,6 +15,8 @@ import { expectNoA11yViolations } from '#lib/test-support/a11y.js';
 import CustomThemes from './CustomThemes.svelte';
 import { CATALOG_URL, resetCatalog } from '#lib/settings/theme-catalog.js';
 
+const catalogTest = test.skipIf(CATALOG_URL === null);
+
 const FILES = 'https://git.sable.moe/SableClient/themes/raw/branch/main/';
 const NAMES = Array.from({ length: 60 }, (_, index) => `Theme ${String(index).padStart(2, '0')}`);
 
@@ -110,7 +112,7 @@ async function stableScroll(panel: HTMLElement, top: number): Promise<void> {
   expect(Math.max(...offsets)).toBe(top);
 }
 
-test('the theme catalogue keeps its scroll position while idle and on hover', async () => {
+catalogTest('the theme catalogue keeps its scroll position while idle and on hover', async () => {
   const { panel } = await openCatalog();
   panel().scrollTop = 1000;
   const top = panel().scrollTop;
@@ -126,30 +128,33 @@ test('the theme catalogue keeps its scroll position while idle and on hover', as
   }
 });
 
-test('scrolling with the mouse wheel leaves the catalogue at the chosen position', async () => {
-  const { panel } = await openCatalog();
-  await userEvent.hover(panel());
-  const scrollBy = async (delta: number): Promise<number> => {
-    await userEvent.wheel(panel(), { delta: { x: 0, y: delta } });
-    let last = -1;
-    let steady = 0;
-    while (steady < 3) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      const next = panel().scrollTop;
-      steady = next === last ? steady + 1 : 0;
-      last = next;
-    }
-    return last;
-  };
-  const down = await scrollBy(1000);
-  expect(down).toBeGreaterThan(0);
-  await stableScroll(panel(), down);
-  const up = await scrollBy(-200);
-  expect(up).toBeLessThan(down);
-  await stableScroll(panel(), up);
-});
+catalogTest(
+  'scrolling with the mouse wheel leaves the catalogue at the chosen position',
+  async () => {
+    const { panel } = await openCatalog();
+    await userEvent.hover(panel());
+    const scrollBy = async (delta: number): Promise<number> => {
+      await userEvent.wheel(panel(), { delta: { x: 0, y: delta } });
+      let last = -1;
+      let steady = 0;
+      while (steady < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        const next = panel().scrollTop;
+        steady = next === last ? steady + 1 : 0;
+        last = next;
+      }
+      return last;
+    };
+    const down = await scrollBy(1000);
+    expect(down).toBeGreaterThan(0);
+    await stableScroll(panel(), down);
+    const up = await scrollBy(-200);
+    expect(up).toBeLessThan(down);
+    await stableScroll(panel(), up);
+  }
+);
 
-test('the catalogue can be browsed while more entries load', async () => {
+catalogTest('the catalogue can be browsed while more entries load', async () => {
   let release: () => void = () => {};
   stub.holdThemes = new Promise<void>((resolve) => {
     release = resolve;
@@ -172,7 +177,7 @@ test('the catalogue can be browsed while more entries load', async () => {
   }
 });
 
-test('a failed catalogue load can be retried', async () => {
+catalogTest('a failed catalogue load can be retried', async () => {
   stub.catalogFailures = 1;
   await page.viewport(1280, 900);
   const screen = await render(CustomThemes);
@@ -195,7 +200,7 @@ test('a failed catalogue load can be retried', async () => {
   await stableScroll(scroller, 1000);
 });
 
-test('a theme further down the catalogue can be previewed and installed', async () => {
+catalogTest('a theme further down the catalogue can be previewed and installed', async () => {
   const { screen, panel } = await openCatalog();
   const tile = screen.getByRole('button', { name: /^Theme 30\b/ });
   const card = () => tile.element().closest<HTMLElement>('.tile');
@@ -217,7 +222,7 @@ test('a theme further down the catalogue can be previewed and installed', async 
   await stableScroll(panel(), top);
 });
 
-test('filters and keyboard tab navigation work after scrolling', async () => {
+catalogTest('filters and keyboard tab navigation work after scrolling', async () => {
   const { screen, panel, installs } = await openCatalog();
   panel().scrollTop = 2000;
   const dialog = screen.getByRole('dialog', { name: 'Theme catalogue', exact: true });
@@ -258,7 +263,7 @@ test('filters and keyboard tab navigation work after scrolling', async () => {
   await expectNoA11yViolations(document.body);
 });
 
-test('preview can be reverted, kept, and cleared when the catalogue reopens', async () => {
+catalogTest('preview can be reverted, kept, and cleared when the catalogue reopens', async () => {
   const { screen, panel, installs } = await openCatalog();
   const theme = () => screen.getByRole('button', { name: /^Theme 30\b/ });
   const revert = () => screen.getByRole('button', { name: 'Revert', exact: true });

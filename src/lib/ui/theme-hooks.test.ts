@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   THEME_HOOK_ATTRIBUTE,
@@ -8,7 +9,7 @@ import {
   THEME_PROPERTY_GROUPS,
 } from './theme-hooks';
 
-const SRC = new URL('../../', import.meta.url).pathname;
+const SRC = fileURLToPath(new URL('../../', import.meta.url));
 const SKIPPED = /\.(?:test|stories)\.|\/generated\/|\/theme-hooks\.ts$/;
 const LITERAL = new RegExp(`${THEME_HOOK_ATTRIBUTE}="([^"]*)"`, 'g');
 const STRAY = new RegExp(`(?<!')${THEME_HOOK_ATTRIBUTE}(?![-'"])`);

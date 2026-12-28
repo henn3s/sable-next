@@ -6,6 +6,8 @@ import { preferences } from '#lib/settings/preferences.svelte.js';
 export type { MatrixLink };
 
 export const MATRIX_TO = 'https://matrix.to/#/';
+// Read links shared by older versions without generating new links on this host.
+const LEGACY_SABLE_LINK = 'https://link.sable.moe/#/';
 
 function customLinkHost(value: string): string | null {
   try {
@@ -28,7 +30,7 @@ export function matrixLinkHost(): string {
 
 /** Every host the app reads as a Matrix link, including the one it writes links with. */
 export function knownLinkPrefixes(): string[] {
-  return [...new Set([MATRIX_TO, `https://${matrixLinkHost()}/#/`])];
+  return [...new Set([MATRIX_TO, LEGACY_SABLE_LINK, `https://${matrixLinkHost()}/#/`])];
 }
 
 export function parseMatrixLink(href: string): MatrixLink | null {

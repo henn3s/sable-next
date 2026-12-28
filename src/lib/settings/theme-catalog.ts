@@ -35,12 +35,12 @@ export function catalogFileUrl(_value: unknown): string | null {
   return null;
 }
 
-export async function fetchCatalogFile(_url: string, _fresh = false): Promise<string> {
-  throw new Error('remote theme catalog is disabled');
+export function fetchCatalogFile(_url: string, _fresh = false): Promise<string> {
+  return Promise.reject(new Error('remote theme catalog is disabled'));
 }
 
-export async function fetchCatalog(): Promise<{ themes: CatalogRow[]; tweaks: CatalogRow[] }> {
-  return { themes: [], tweaks: [] };
+export function fetchCatalog(): Promise<{ themes: CatalogRow[]; tweaks: CatalogRow[] }> {
+  return Promise.resolve({ themes: [], tweaks: [] });
 }
 
 async function describe(kind: CatalogEntry['kind'], row: CatalogRow): Promise<CatalogEntry> {

@@ -2,6 +2,8 @@
 
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { CATALOG_URL } from './theme-catalog.js';
+
 const themeFiles = vi.hoisted(() => ({
   watchesThemeFiles: vi.fn(() => true),
   readThemeFile: vi.fn(),
@@ -66,6 +68,7 @@ test('removing a tweak also disables it', () => {
   expect(customThemes.enabledTweakIds).toEqual([]);
 });
 
+const catalogTest = test.skipIf(CATALOG_URL === null);
 const CATALOG_THEME = 'https://git.sable.moe/SableClient/themes/raw/branch/main/themes/night.css';
 
 function holdEmptyCatalogTheme(): void {
@@ -78,7 +81,7 @@ function holdEmptyCatalogTheme(): void {
   });
 }
 
-test('a catalog theme synced without css is refetched and persisted', async () => {
+catalogTest('a catalog theme synced without css is refetched and persisted', async () => {
   const fetchMock = vi.fn(() => Promise.resolve(new Response('/* @sable-theme */')));
   vi.stubGlobal('fetch', fetchMock);
   holdEmptyCatalogTheme();
@@ -90,7 +93,7 @@ test('a catalog theme synced without css is refetched and persisted', async () =
   expect(localStorage.getItem('sable-custom-themes')).toContain('@sable-theme');
 });
 
-test('a failed catalog fetch is retried by the next hydration', async () => {
+catalogTest('a failed catalog fetch is retried by the next hydration', async () => {
   const fetchMock = vi
     .fn<() => Promise<Response>>()
     .mockRejectedValueOnce(new Error('offline'))
@@ -106,7 +109,7 @@ test('a failed catalog fetch is retried by the next hydration', async () => {
   expect(customThemes.themes[0]?.css).toBe('/* @sable-theme */');
 });
 
-test('an installed catalog theme is refreshed from the catalog and persisted', async () => {
+catalogTest('an installed catalog theme is refreshed from the catalog and persisted', async () => {
   const fetchMock = vi.fn(() => Promise.resolve(new Response('/* @sable-theme new */')));
   vi.stubGlobal('fetch', fetchMock);
   replaceCustomThemes({
@@ -138,7 +141,19 @@ test('an installed catalog theme is refreshed from the catalog and persisted', a
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-test('a failed refresh keeps the installed css and is retried at once', async () => {
+test('a disabled catalog preserves local CSS without network requests', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  holdEmptyCatalogTheme();
+
+  await Promise.all([hydrateCatalogThemes(), updateCatalogThemes()]);
+
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(customThemes.themes[0]?.css).toBe('');
+  expect(customThemes.darkThemeId).toBe('night');
+});
+
+catalogTest('a failed refresh keeps the installed css and is retried at once', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.now() + 7 * 60 * 60_000);
   const fetchMock = vi

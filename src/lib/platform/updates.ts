@@ -40,9 +40,9 @@ function isNewerVersion(candidate: string, current: string): boolean {
   return latest !== null && installed !== null && latest.compare(installed) > 0;
 }
 
-export async function checkForMobileUpdate(): Promise<boolean> {
+export function checkForMobileUpdate(): Promise<boolean> {
   // This personal build publishes desktop updates only.
-  return false;
+  return Promise.resolve(false);
 }
 
 export async function checkForPackagedUpdate(): Promise<string | null> {

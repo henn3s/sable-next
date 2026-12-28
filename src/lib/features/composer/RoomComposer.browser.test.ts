@@ -766,12 +766,13 @@ test('an MSC reference is offered once typed past, Tab links it and Enter sends'
   await userEvent.keyboard('see MSC4444 {Tab}');
   await expect
     .poll(() => editor().querySelector('a')?.getAttribute('href'))
-    .toBe('https://msc.sable.moe/4444');
+    .toBe('https://github.com/matrix-org/matrix-spec-proposals/pull/4444');
   await userEvent.keyboard('and MSC1 {Escape}{Enter}');
   await expect.poll(() => sent.length).toBe(3);
   expect(sent.at(-1)).toEqual({
     body: 'see MSC4444 and MSC1',
-    formatted: 'see <a href="https://msc.sable.moe/4444">MSC4444</a> and MSC1',
+    formatted:
+      'see <a href="https://github.com/matrix-org/matrix-spec-proposals/pull/4444">MSC4444</a> and MSC1',
   });
 
   await userEvent.keyboard('MSC2 {ArrowDown}{Tab}');

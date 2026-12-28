@@ -32,7 +32,6 @@ test.each(['web', 'ios'])('donation links on %s', (platform) => {
   vi.mocked(isTauri).mockReturnValue(native);
   render(HomeLanding, { titleKey: 'nav.unspaced' });
 
-  expect(screen.getByRole('link', { name: 'Get support' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'View source' })).toBeInTheDocument();
   if (native) {
     expect(screen.queryByRole('link', { name: 'Donate' })).not.toBeInTheDocument();
@@ -45,10 +44,13 @@ test('names the resource links as a group', () => {
   render(HomeLanding, { titleKey: 'nav.unspaced' });
 
   const group = screen.getByRole('group', { name: 'Sable resources' });
-  expect(within(group).getByRole('link', { name: 'Get support' })).toBeInTheDocument();
+  expect(within(group).getByRole('link', { name: 'View source' })).toBeInTheDocument();
 });
 
-test('opens Get support in the Sable general room', () => {
+test('opens Get support in the configured room', () => {
+  vi.mocked(deployment).mockReturnValue(
+    parseRuntimeConfig({ links: { supportRoom: '#general:sable.moe' } })
+  );
   render(HomeLanding, { titleKey: 'nav.unspaced' });
 
   expect(screen.getByRole('link', { name: 'Get support' })).toHaveAttribute(
@@ -58,13 +60,10 @@ test('opens Get support in the Sable general room', () => {
   expect(screen.getByRole('link', { name: 'Get support' })).not.toHaveAttribute('target');
 });
 
-test('opens Vote on features in the Sable features room', () => {
+test('omits Vote on features without a configured destination', () => {
   render(HomeLanding, { titleKey: 'nav.unspaced' });
 
-  expect(screen.getByRole('link', { name: 'Vote on features' })).toHaveAttribute(
-    'href',
-    '/to/%23features%3Asable.moe'
-  );
+  expect(screen.queryByRole('link', { name: 'Vote on features' })).not.toBeInTheDocument();
 });
 
 test('drops the resources section when the deployment hides community links', () => {

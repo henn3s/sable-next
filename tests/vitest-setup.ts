@@ -35,6 +35,14 @@ if (typeof window !== 'undefined' && 'happyDOM' in window) {
   };
 }
 
+if (typeof navigator !== 'undefined') {
+  // Tests assert English copy regardless of the developer's system locale.
+  Object.defineProperties(navigator, {
+    language: { configurable: true, value: 'en-US' },
+    languages: { configurable: true, value: ['en-US', 'en'] },
+  });
+}
+
 afterEach(async () => {
   if (typeof document !== 'undefined') {
     // Overlay libraries style the body after a tick, which async mode defers to the next frame.
