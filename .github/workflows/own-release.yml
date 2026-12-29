@@ -141,6 +141,7 @@ jobs:
   release:
     name: Publish GitHub Releases
     needs: [prepare, electron]
+    if: always() && needs.electron.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
